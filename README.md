@@ -1,4 +1,4 @@
-# Symos4
+# Symos `0.4.0` - 64bits, single-thread, monolithic kernel
 
 A 4th generation of the Symbiote kernel.  
 - testing: `composite` renderer (2d drawing library)
