@@ -104,7 +104,8 @@ int    bus_register(const struct bus_device *dev) {
     bus_used++;
     log_write("bus.h: bus_register(class=%u,version=%u,registrant=%s) success\n",
               (unsigned)dev->class, (unsigned)dev->version, dev->name);
-    klog("  •─[bus:%u:%s] registrant success\n", (unsigned)dev->class, dev->name);
+    // too noisy
+    //klog("  •─[bus:%u:%s] registrant success\n", (unsigned)dev->class, dev->name);
     return 0;
 }
 
