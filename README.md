@@ -6,6 +6,6 @@ A 4th generation of the Symbiote kernel.
 
 <img width="1286" height="863" alt="bootlog" src="https://github.com/user-attachments/assets/d2727bdd-c41d-43f2-9aab-8cb5d5025595" />  
 
-<img width="428" height="287" alt="composite" src="https://github.com/user-attachments/assets/de7476b9-7338-4764-bfef-b13a4caf0a65" />
-<img width="428" height="287" alt="composite" src="https://github.com/user-attachments/assets/312a11c6-9774-447a-90e8-3288aca2fa42" />
+<img width="411" height="270" alt="composite" src="https://github.com/user-attachments/assets/de7476b9-7338-4764-bfef-b13a4caf0a65" />
+<img width="411" height="270" alt="composite" src="https://github.com/user-attachments/assets/312a11c6-9774-447a-90e8-3288aca2fa42" />
 
