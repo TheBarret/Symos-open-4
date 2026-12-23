@@ -1,11 +1,11 @@
-#ifndef LIB_CTABLE_H
-#define LIB_CTABLE_H
+#ifndef LIB_COLUMN_H
+#define LIB_COLUMN_H
 
 #include <stddef.h>
 #include <stdint.h>
 #include <core/version.h>
 
-/* Console Tables - uniform way of presenting data and metrics
+/* Column Tables, uniform way of presenting data and metrics
  *
  * example:
  *     static const table_col cols[] = {
