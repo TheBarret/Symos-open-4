@@ -66,7 +66,7 @@ void timer_sleep_ms(uint64_t ms);
 /* timer_irq is O(TIMER_MAX_TASKS) per tick; keep the constant small or move to a heap if it grows. */
 int  timer_after(uint64_t ms, void (*cb)(void *), void *arg);
 int  timer_cancel(int id);
-void timer_drain(void);
+uint32_t timer_drain(void);
 
 /* Convert milliseconds to timer ticks.
  *
