@@ -111,9 +111,9 @@ static int32_t clamp(int32_t v, uint64_t size) {
  */
 
 static uint32_t run_drain(void *ctx, uint32_t budget) {
-    (void)ctx; (void)budget;
-    timer_drain();
-    return 0;
+    (void)ctx;
+    uint32_t processed = timer_drain();
+    return (processed < budget) ? processed : budget;
 }
 
 static uint32_t run_shell(void *ctx, uint32_t budget) {
