@@ -1,0 +1,220 @@
+#ifndef CORE_CONFIG_H
+#define CORE_CONFIG_H
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+
+/* codebase: 0.4.0 */
+/* incorrect settings can result in unpredictable behaviors! */
+
+
+/* general settings */
+#define SYM_USE_PCI         true    /* use PCI probe */
+#define SYM_USE_COMP        true    /* use 2d compositing library (requires frambuffer) */
+#define SYM_USE_CRON        true    /* use cron deamon (requires CMOS) */
+
+/* debugging */
+#define SYM_SHOW_BOOTLOG    true    /* verbosity, echo bootlog */
+#define SYM_VERBOSE         false   /* verbosity, kprintf() all log data */
+
+/* CPU parameters
+ * Ref: src/core/arch/cpu.c, cpu.h
+ */
+#define CPU_REBOOT_WAIT     10000000ULL /* reset pulse pause */
+#define CPU_RDSEED_MAX      100    /* cpu_rdseed64(), throttle */
+#define CPU_USE_SSE         false    /* sse if available (see: MAKEFILE) */
+#define CPU_TSC_FALLBACK    2500000000ull /* best effort */
+
+/* Cronjob settings
+ * Ref: src/core/services/cronjob.h
+  */
+#define CRON_MAX  255u   /* max cronjobs */
+
+
+/* Serial settings
+ * Ref: src/core/arch/serial.h
+ */
+#define COM1 0x3F8
+#define SERIAL_TX_HOLD 100000   // spin-up
+
+/* PMM settings
+ * Ref: src/core/pmm.h
+ */
+#define PMM_PAGE_SIZE 4096
+
+/* VMM settings
+ * Ref: src/core/vmm.h
+ */
+#define VMM_PAGE_SIZE 4096
+
+/* HEAP settings
+ * Ref: src/core/heap.h
+ */
+#define HEAP_CHUNK_SIZE     (256 * 1024)    /* 262144 */
+#define HEAP_ALIGN          16
+#define HEAP_MIN_BLOCK_SIZE HEAP_ALIGN
+
+/* PIC settings
+ * Ref: src/core/pic.h
+ */
+#define PIC_VECTOR_BASE 0x20
+#define LAPIC_PROBE     true    /* use probe for lapic wire */
+
+/* Timer settings
+ * Ref: src/core/timer.h
+ *
+ * TIMER_HZ is the requested rate; the PIT divisor is an integer,
+ * so the actual rate is PIT_FREQ / (PIT_FREQ / TIMER_HZ),
+ * which is close to but not exactly TIMER_HZ. Query timer_hz() for the real value.
+ */
+#define TIMER_HZ  1000u
+#define PIT_FREQ  1193182ull        /* Hz, the PIT's input clock */
+#define PIT_CH0   0x40
+#define PIT_CMD   0x43
+#define TIMER_MAX_TASKS 16u
+
+/* Keyboard settings
+ * Ref: src/core/dev/keyboard.c, keyboard.h
+ */
+#define KBD_IRQ        1u    /* kbd irq */
+#define KBD_SPIN_LIMIT 5000 /* 5000 - 10k cycles */
+#define KBD_PUBLISH_MS 250u /* 100 - 250 ticks */
+#define KBD_RING_SIZE  256u
+
+/* Mouse settings
+ * Ref: src/core/dev/mouse.c, mouse.h
+ */
+#define MOUSE_IRQ       12u    /* mouse irq */
+#define MOUSE_SPIN_LIMIT 5000 /* 5000 - 10k cycles */
+#define MOUSE_RING_SIZE  64u
+
+/* Console settings
+ * Ref: src/core/console.h
+ */
+#define CONSOLE_MAX_SUBS  8         /* maximum subscribers */
+#define CONSOLE_LOG_SIZE  16384u   /* default is 16384 bytes, log kept in RAM for late-attaching consoles */
+
+/* VFS settings
+ * Ref: src/core/vfs.h
+ */
+#define VFS_PATH_MAX 128
+#define VFS_NAME_MAX 32
+
+/* Klog settings
+ * Ref: src/core/klog.h
+ */
+#define SYM_TSC_ENABLED     false  // column ticks (TSC enabled)
+#define SYM_TAG_EMPTY       " "    // column char (TSC disbaled, fallback)
+
+/* kernel message types */
+#define SYM_TAG             "\x1b[0;95m[ KERN ]\x1b[0m"     // Bright Magenta
+#define SYM_TAG_EXT         "\x1b[0;94m[ EXT  ]\x1b[0m"     // Bright Blue
+#define SYM_TAG_INFO        "\x1b[0;37m[ INFO ]\x1b[0m"     // Standard White
+#define SYM_TAG_WARNING     "\x1b[1;33;7m[ WARN ]\x1b[0m"   // Amber/Yellow inverted, bold
+#define SYM_TAG_ERROR       "\x1b[1;91;7m[ ERR  ]\x1b[0m"   // Bright Red inverted, bold
+
+/* fbcon settings
+ * Ref: src/ext/fbcon/fbcon.h
+ */
+#define SYM_FBCON_BG UINT32_C(0x000a0a0a)
+#define SYM_FBCON_FG UINT32_C(0x0033ff66)
+
+/* Command dispatcher settings
+ * Ref: src/core/cmd.h
+ */
+#define CMD_TOKEN_MAX 24u    /* longest single parameter, e.g. "[iterations:num]" */
+#define CMD_MAX_ARGS 15      /* most arguments one command can take, SHELL_ARG_MAX = CMD_MAX_ARGS+1  */
+
+
+/* Shell settings
+ * Ref: src/core/shell.h
+ */
+#define SHELL_LINE_MAX  128u
+#define SHELL_ARG_MAX   (CMD_MAX_ARGS + 1)
+
+/* Extensions settings
+ * Ref: src/core/ext.h
+ * Extension load priority table
+ */
+enum ext_prio {
+    EXT_PRIO_ALWAYS_FIRST   = 5,   // Always first in-line
+    EXT_PRIO_CONSOLE        = 10,  // Output backends
+    EXT_PRIO_DRIVER         = 15,  // Hardware drivers
+    EXT_PRIO_FS             = 20,  // Filesystem
+    EXT_PRIO_SERVICE        = 25,  // Shell applications
+    EXT_PRIO_APPLET         = 30,  // Extension applications
+};
+
+/* Thread budget settings
+ * Ref: src/core/loop.h
+ */
+#define LOOP_MAX_TASKS 16u
+
+
+/* PCI settings
+ * Ref: src/core/dev/pci.h, catalog.h
+ */
+#define PCI_ADDR_PORT         0xCF8u
+#define PCI_DATA_PORT         0xCFCu
+
+#define PCI_VENDOR_ID_REG     0x00
+#define PCI_DEVICE_ID_REG     0x02
+#define PCI_COMMAND_REG       0x04
+#define PCI_CLASS_REV_REG     0x08
+#define PCI_HEADER_TYPE_REG   0x0C
+#define PCI_BAR0_REG          0x10
+#define PCI_CMD_IO_EN         (1u << 0)
+#define PCI_CMD_MEM_EN        (1u << 1)
+#define PCI_CMD_BUS_MASTER    (1u << 2)
+#define PCI_ENABLE_BIT        0x80000000u
+#define PCI_MAX_DEVICES       64
+#define PCI_CMD_IO_EN        (1u << 0) /* PCI_COMMAND register bits (offset 0x04) */
+#define PCI_CMD_MEM_EN       (1u << 1)
+#define PCI_CATALOG_MAX_DEVS 64
+#define PCI_CATALOG_NAME_LEN 48
+#define PCI_CATALOG_MAX_BARS  6
+
+
+/* Seeds & Random
+ * Ref: src/lib/seed.h, src/lib/random.h
+ * Uses hardware (RDRAND, TSC) or pseudo random sources.*/
+
+/* Fallback seed when neither RDRAND nor TSC jitter is available.
+ * This is a BOOTSTRAP CONSTANT, not entropy, it exists so the pool is always initialized. */
+#define SEED_FALLBACK        0x8F4A2C91E0B75D36ull
+
+/* Pool size, must be > 0. A small ring (8–16 words) is plenty:
+ * seed_pop() refills from seed_next() on demand, stirring doesn't consume words. */
+#define SEED_RING_SIZE       8u
+#define SEED_MIX64_HIGH      0xbf58476d1ce4e5b9ull   /* x ^= x >> 30; x *= HIGH */
+#define SEED_MIX64_LOW       0x94d049bb133111ebull   /* x ^= x >> 27; x *= LOW */
+#define SEED_DERIVATIVE      0x9E3779B97F4A7C15ull   /* folding, seed ^ (tag * deriv) */
+
+
+/* Bus settings
+ * Ref: src/core/bus.h, bus.c
+ */
+#define BUS_MAX_DEVICES 16u /* cap */
+#define BUS_ABI_VERSION 1u /* ABI version of the bus_device contract */
+enum bus_class {            /* device class table */
+    BUS_CLASS_NULL          = 0,    /* null */
+    BUS_CLASS_OUTPUT        = 1,    /* console.h */
+    BUS_CLASS_INPUT         = 2,    /* keyboard.h */
+    BUS_CLASS_TIMER         = 3,    /* timer.h */
+    BUS_CLASS_CLOCK         = 4,    /* rtc.h */
+    BUS_CLASS_STORAGE       = 5,    /* vfs.h */
+    BUS_CLASS_AUXILIARY     = 6,    /* utilities */
+};
+
+/* Fail at build */
+
+_Static_assert((PMM_PAGE_SIZE  & (PMM_PAGE_SIZE  - 1)) == 0, "config.h: PMM_PAGE_SIZE must be a power of two");
+_Static_assert((VMM_PAGE_SIZE  & (VMM_PAGE_SIZE  - 1)) == 0, "config.h: VMM_PAGE_SIZE must be a power of two");
+_Static_assert((HEAP_ALIGN     & (HEAP_ALIGN     - 1)) == 0, "config.h: HEAP_ALIGN must be a power of two");
+_Static_assert(HEAP_ALIGN >= 8,                              "config.h: HEAP_ALIGN below 8 wastes header space");
+_Static_assert(HEAP_MIN_BLOCK_SIZE == HEAP_ALIGN,            "config.h: HEAP_MIN_BLOCK_SIZE must equal HEAP_ALIGN");
+_Static_assert(PMM_PAGE_SIZE == VMM_PAGE_SIZE,               "config.h: PMM and VMM must agree on page size");
+_Static_assert(TIMER_MAX_TASKS > 0,                          "config.h: TIMER_MAX_TASKS must be positive");
+
+#endif
