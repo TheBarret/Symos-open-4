@@ -1,7 +1,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <lib/string.h>
-#include <lib/ctable.h>
+#include <lib/column.h>
 #include <core/version.h>
 #include <core/dev/rtc.h>
 #include <core/kprintf.h>
