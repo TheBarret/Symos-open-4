@@ -183,11 +183,12 @@ int timer_cancel(int id) {
 /* Pre-IRQ-save reads are safe because: ISR only sets ready false->true;
  * cancel/drain both run in thread context; in_drain blocks reentrancy.
  * Tasks run in slot order, not deadline or scheduling order. */
-void timer_drain(void) {
+uint32_t timer_drain(void) {
     if (in_drain)
-        return;   /* not reentrant */
+        return 0;   /* not reentrant */
 
     in_drain = true;
+    uint32_t processed = 0;
 
     for (size_t i = 0; i < TIMER_MAX_TASKS; i++) {
         if (!tasks[i].active || !tasks[i].ready)
@@ -207,9 +208,11 @@ void timer_drain(void) {
         cpu_irq_restore(flags);
 
         cb(arg);
+        processed++;
     }
 
     in_drain = false;
+    return processed;
 }
 
 uint32_t timer_hz(void) {
