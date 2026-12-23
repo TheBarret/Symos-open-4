@@ -1,8 +1,8 @@
 #include <lib/string.h>
-#include <lib/ctable.h>
+#include <lib/column.h>
 #include <core/kprintf.h>
 
-/* Console Tables - uniform way of presenting data and metrics
+/* Column Tables, uniform way of presenting data and metrics
  *
  * example:
  *     static const table_col cols[] = {
@@ -12,6 +12,7 @@
  *     };
  *     TABLE_PRINT(cols, foo_table, foo_count);
  */
+
 
 /* codebase: 0.4.0 */
 
