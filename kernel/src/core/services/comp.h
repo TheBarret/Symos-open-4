@@ -83,7 +83,6 @@ int  comp_surface_create_ex (comp_surface_t *out, uint32_t w, uint32_t h);
 void comp_surface_destroy   (comp_surface_t *s);
 void comp_surface_destroy_ex(comp_surface_t *s);
 int  comp_surface_view      (comp_surface_t *out, const comp_surface_t *parent, uint32_t x, uint32_t y, uint32_t w, uint32_t h);
-void comp_surface_init      (comp_surface_t *s, uint32_t *pixels, uint32_t w, uint32_t h, uint32_t stride);
 void comp_fill_gradient_rect(comp_surface_t *s, int32_t x, int32_t y, uint32_t w, uint32_t h, const comp_gradient_t *grad);
 void comp_clear             (comp_surface_t *s, comp_color_t color);
 void comp_present           (uint8_t *fb, uint32_t fb_pitch, const comp_surface_t *frame, const comp_dirty_tracker_t *dt);
@@ -114,8 +113,5 @@ uint32_t comp_string_width  (string str);   /* = str.count * 8 */
 uint32_t comp_text_width    (const char *cstr); /* = string_of(cstr).count * 8 */
 uint32_t comp_screen_width  (void);
 uint32_t comp_screen_height (void);
-bool comp_screen_init       (void);
-/* diagnostics */
-int cmd_cmpa_fn(const struct cmd_args *a);
-int cmd_comp_fn(const struct cmd_args *a);
+//bool comp_gfx_init       (void);
 #endif

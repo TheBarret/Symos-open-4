@@ -4,6 +4,7 @@
 #include <core/klog.h>
 #include <core/services/display.h>
 #include <core/services/logger.h>
+#include <core/services/terminal.h>
 
 /* Framebuffer Muxer */
 
@@ -71,7 +72,7 @@ void display_pointer_move(int32_t x, int32_t y) {
     pointer_show();
 }
 
-/*  channels */
+/* interface */
 
 bool display_init(void) {
     fb = boot_framebuffer();
@@ -94,16 +95,15 @@ int display_register(const struct display_channel *ch) {
     return channel_count++;
 }
 
+/* toggle between console and composite */
 bool display_switch(int id) {
     if (id < 0 || id >= channel_count) return false;
     if (id == active) return true;
-
     pointer_hide();
     if (channels[active]->leave) channels[active]->leave();
     active = id;
     if (channels[active]->enter) channels[active]->enter();
     pointer_show();
-
     log_write("display.h: display_switch(%s)\n", channels[active]->name);
     return true;
 }
@@ -111,11 +111,15 @@ bool display_switch(int id) {
 int display_active(void) { return active; }
 
 void display_key(enum kbd_event type, char c) {
-    if (!channel_count) return;
-    if (type == KBD_SPECIAL && c == (char)DISPLAY_HOTKEY && active != DISPLAY_CONSOLE) {
-        display_switch(DISPLAY_CONSOLE);
-        return;
+    if (!channel_count) { return; }
+    /* return on escape */
+    if (c == (char)KBD_KEY_ESC) {
+        if (display_active() != DISPLAY_CONSOLE) {
+            display_switch(DISPLAY_CONSOLE);
+            term_full_refresh();
+        }
     }
+    /* update */
     if (channels[active]->key) channels[active]->key(type, c);
 }
 

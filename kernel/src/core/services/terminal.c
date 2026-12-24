@@ -37,8 +37,8 @@ struct limine_framebuffer *term_get_fb(void)  { return fb;  }
 
 /* color theme parameters (ref: config.h) */
 
-static uint32_t theme_bg = SYM_FBCON_BG;
-static uint32_t theme_fg = SYM_FBCON_FG;
+static uint32_t theme_bg = CONSOLE_BG;
+static uint32_t theme_fg = CONSOLE_FG;
 
 uint32_t term_theme_bg(void) { return theme_bg; }
 uint32_t term_theme_fg(void) { return theme_fg; }

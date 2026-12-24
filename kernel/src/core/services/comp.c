@@ -117,28 +117,6 @@ void comp_clear(comp_surface_t *s, comp_color_t color) {
     if (s) comp_fill_rect(s, 0, 0, s->width, s->height, color);
 }
 
-/* ********************************************************************** */
-/* display migration */
-
-static bool comp_can_draw(void) { return screen_native && display_active() == DISPLAY_COMP; }
-
-static void comp_enter(void) { return; }
-
-static void comp_leave(void) { }
-
-static void comp_key(enum kbd_event type, char c) {
-    if (type == KBD_SPECIAL && c == (char)KBD_KEY_ESC)
-        display_switch(DISPLAY_CONSOLE);
-}
-
-static const struct display_channel comp_channel = {
-    .name    = "composite",
-    .pointer = true,
-    .enter   = comp_enter,
-    .leave   = comp_leave,
-    .key     = comp_key,
-};
-
 
 /* ********************************************************************** */
 /* present: dt == NULL copies the whole frame, otherwise only the dirty rects.
@@ -171,6 +149,10 @@ void comp_present(uint8_t *fb, uint32_t fb_pitch, const comp_surface_t *frame, c
 //    if (fb == NULL || !screen_native) return;
 //    comp_present((uint8_t *)fb->address, (uint32_t)fb->pitch, frame, dt);
 //}
+
+//static bool comp_can_draw(void) { return screen_native && display_active() == DISPLAY_GFX; }
+
+static bool comp_can_draw(void) { return screen_native; }
 void comp_screen_present(const comp_surface_t *frame, const comp_dirty_tracker_t *dt) {
     if (!comp_can_draw()) return;
     const struct limine_framebuffer *fb = display_fb();
@@ -414,8 +396,7 @@ uint32_t comp_screen_height(void) { return screen.height; }
 /* Source: font.h, MSB-first, top-row-first if glyphs render mirrored horizontally, f
  * lip the bit test to 0x01 << col, if rendered upside down, walk rows in reverse. */
 
-void comp_draw_char(comp_surface_t *s, int32_t x, int32_t y, char c,
-                    comp_color_t fg, comp_color_t bg) {
+void comp_draw_char(comp_surface_t *s, int32_t x, int32_t y, char c, comp_color_t fg, comp_color_t bg) {
     if (!s || !s->pixels) return;
     const uint8_t *glyph = &cp850_8x8_font[(uint8_t)c * 8];
     bool paint_bg = COMP_ALPHA(bg) != 0;
@@ -441,181 +422,3 @@ void comp_draw_text(comp_surface_t *s, int32_t x, int32_t y, const char *cstr, c
 uint32_t comp_string_width(string str) { return (uint32_t)(str.count * 8); }
 uint32_t comp_text_width(const char *cstr) { return (uint32_t)(string_of(cstr).count * 8); }
 uint32_t comp_text_height(void) { return 8; }
-
-
-/* ********************************************************************** */
-/* smoke test 1: allocate a screen-sized frame, draw, present, free */
-
-int cmd_comp_fn(const struct cmd_args *a) {
-    (void)a;
-    size_t before = pmm_get_stats().free_frames;
-    const comp_color_t BG = COMP_RGB(24, 28, 40);
-
-    comp_surface_t frame, panel, view;
-    if (comp_surface_create_ex(&frame, screen.width, screen.height) != 0) {
-        klog_error("comp.h: frame allocation failed\n");
-        return 1;
-    }
-
-    //term_set_muted(true);
-    //term_set_pointer_muted(true);
-    display_switch(DISPLAY_COMP); /* switch display */
-
-    size_t during = pmm_get_stats().free_frames;
-
-    comp_clear(&frame, BG);
-    comp_fill_rect(&frame, 80,  80, 200, 120, COMP_COLOR_RED);
-    comp_fill_rect(&frame, 320, 80, 200, 120, COMP_COLOR_GREEN);
-    comp_fill_rect(&frame, 560, 80, 200, 120, COMP_COLOR_BLUE);
-
-    /* translucent amber panel, blitted over red, the gap, and green, plus one clipped copy */
-    if (comp_surface_create_ex(&panel, 240, 140) == 0) {
-        comp_clear(&panel, COMP_RGBA(240, 190, 70, 128));      /* premultiplied on the way in */
-        comp_blit(&frame, 180, 120, &panel, 0, 0, 240, 140);
-        comp_blit(&frame, (int32_t)frame.width - 100, (int32_t)frame.height - 60, &panel, 0, 0, 240, 140);
-        comp_surface_destroy_ex(&panel);
-    }
-
-    /* a view: the fill is clipped to the view, so nothing leaks to the left or above it */
-    if (comp_surface_view(&view, &frame, 600, 300, 200, 120) == 0) {
-        comp_clear(&view, COMP_RGB(60, 70, 100));
-        comp_fill_rect(&view, -20, -20, 100, 100, COMP_RGB(40, 200, 200));
-        comp_fill_rect(&view, 150, 80, 100, 100, COMP_RGB(40, 200, 200));
-    }
-
-    comp_screen_present(&frame, NULL);                         /* full frame, once */
-    /* motion with dirty rects only: erase the old square, draw the new one */
-    comp_dirty_tracker_t dt;
-    int32_t x = 80;
-    for (int i = 0; i < 90; i++) {
-        comp_dirty_reset(&dt);
-        comp_fill_rect(&frame, x, 500, 64, 64, BG);
-        comp_dirty_add(&dt, x, 500, 64, 64);
-        x += 8;
-        comp_fill_rect(&frame, x, 500, 64, 64, COMP_RGB(240, 190, 70));
-        comp_dirty_add(&dt, x, 500, 64, 64);                   /* touches the old one: merges */
-        comp_screen_present(&frame, &dt);
-        timer_sleep_ms(8);
-    }
-    char wait_out;
-    kbd_wait(&wait_out);
-
-    display_switch(DISPLAY_CONSOLE);      /* switch to console */
-    comp_surface_destroy_ex(&frame);
-    term_full_refresh();
-
-    klog_info("comp.h: free frames before=%zu during=%zu after=%zu\n",
-              before, during, pmm_get_stats().free_frames);
-
-    //term_set_muted(false);
-    //term_set_pointer_muted(false);
-    return CMD_OK;
-}
-
-
-/* ********************************************************************** */
-/* smoke test 2: pixel ops, an alpha fill, an outline, a linear gradient and comp_blit_alpha */
-
-int cmd_cmpa_fn(const struct cmd_args *a) {
-    (void)a;
-    comp_surface_t frame, panel;
-    if (comp_surface_create_ex(&frame, screen.width, screen.height) != 0) {
-        klog_error("comp.h: frame allocation failed\n");
-        return 1;
-    }
-    //term_set_muted(true);
-    //term_set_pointer_muted(true);
-    display_switch(DISPLAY_COMP); /* switch display */
-
-    /* backdrop: a dark vertical gradient */
-    comp_gradient_t bg = { COMP_RGB(16, 20, 40), COMP_RGB(48, 24, 64), COMP_GRAD_VERTICAL };
-    comp_fill_gradient_rect(&frame, 0, 0, frame.width, frame.height, &bg);
-
-    /* three overlapping translucent squares, 50% alpha */
-    comp_fill_rect_alpha(&frame, 100, 100, 160, 160, COMP_RGBA(255, 0, 0, 128));
-    comp_fill_rect_alpha(&frame, 180, 140, 160, 160, COMP_RGBA(0, 255, 0, 128));
-    comp_fill_rect_alpha(&frame, 140, 180, 160, 160, COMP_RGBA(0, 0, 255, 128));
-    comp_draw_rect(&frame, 90, 90, 260, 260, 3, COMP_RGBA(255, 255, 255, 160));
-
-    /* a bar that fades from opaque amber to nothing */
-    comp_gradient_t fade_g = { COMP_RGBA(240, 190, 70, 255), COMP_RGBA(240, 190, 70, 0), COMP_GRAD_HORIZONTAL };
-    comp_fill_gradient_rect(&frame, 400, 100, 600, 40, &fade_g);
-
-    /* the titlebar look, in one call instead of a loop */
-    comp_gradient_t tb = { COMP_RGB(58, 76, 112), COMP_RGB(30, 40, 64), COMP_GRAD_VERTICAL };
-    comp_fill_gradient_rect(&frame, 400, 180, 600, 24, &tb);
-    comp_draw_rect(&frame, 400, 180, 600, 24, 1, COMP_RGB(90, 110, 140));
-
-    /* the same opaque panel at three global alphas */
-    if (comp_surface_create_ex(&panel, 120, 80) == 0) {
-        comp_clear(&panel, COMP_RGB(40, 200, 200));
-        comp_blit_alpha(&frame, 400, 260, &panel, 64);
-        comp_blit_alpha(&frame, 540, 260, &panel, 160);
-        comp_blit_alpha(&frame, 680, 260, &panel, 255);
-        comp_surface_destroy_ex(&panel);
-    }
-
-    comp_screen_present(&frame, NULL);
-    //timer_sleep_ms(4000);
-    //term_wait((char)KBD_KEY_ESC);
-    char wait_out;
-    kbd_wait(&wait_out);
-
-    display_switch(DISPLAY_CONSOLE);      /* switch to console */
-    comp_surface_destroy_ex(&frame);
-    term_full_refresh();
-    //term_set_muted(false);
-    //term_set_pointer_muted(false);
-    return CMD_OK;
-}
-
-/* inits */
-
-void comp_surface_init(comp_surface_t *s, uint32_t *pixels, uint32_t w, uint32_t h, uint32_t stride) {
-    if (s == NULL) return;
-    if (stride < w) stride = w;             /* stride is in pixels, never less than width */
-    *s = (comp_surface_t){                  /* zeroes every field not listed */
-        .pixels         = pixels,
-        .width          = w,
-        .height         = h,
-        .stride         = stride,
-        .owner          = MODE_BORROWED,
-        .storage        = pixels,
-        .storage_width  = stride,
-        .storage_height = h,
-        .state          = NULL,
-    };
-}
-static char *comp_get_mode(void) {
-    switch (screen.owner) {
-        case MODE_BORROWED: return "borrowed";
-        case MODE_HEAP:     return "heap";
-        case MODE_PMM:      return "pmm";
-        default:            return "undefined";
-    }
-}
-
-bool comp_screen_init(void) {
-    const struct limine_framebuffer *fb = display_fb();
-    if (fb == NULL || fb->bpp != 32) {
-        klog_error("comp.h: no usable 32bpp RGB framebuffer\n");
-        return false;
-    }
-    log_write("comp.h: initializing surface...\n");
-    comp_surface_init(&screen, (uint32_t *)fb->address, (uint32_t)fb->width, (uint32_t)fb->height, (uint32_t)(fb->pitch / 4));
-    screen.owner = MODE_BORROWED;
-    screen_native = fb->red_mask_shift == 16 && fb->green_mask_shift == 8 && fb->blue_mask_shift == 0;
-
-    //DISPLAY_COMP = display_register(&comp_channel);
-    int32_t display_id = display_register(&comp_channel);
-    if (display_id < 0) {
-        klog_error("comp.h: display_register(comp) failed\n");
-        return false;
-    }
-    //log_write("comp.h: display_register(name=comp,id=%d)\n", DISPLAY_COMP);
-    log_write("comp.h: success, mode=%s, native=%s\n",
-             comp_get_mode(), screen_native ? "true" : "false");
-    klog("• COMP     [OK] display=%i, mode=%s, native=%s\n",
-        (int)display_id, comp_get_mode(), screen_native ? "true" : "false");
-    return true;
-}
