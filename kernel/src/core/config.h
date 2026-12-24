@@ -18,6 +18,7 @@
 #define SYM_SHOW_BOOTLOG    true    /* verbosity, echo bootlog */
 #define SYM_VERBOSE         false   /* verbosity, kprintf() all log data */
 
+
 /* CPU parameters
  * Ref: src/core/arch/cpu.c, cpu.h
  */
@@ -74,6 +75,7 @@
 #define PIT_CMD   0x43
 #define TIMER_MAX_TASKS 16u
 
+
 /* Display Muxer settings
  * Ref: src/core/services/display.c, display.h
  */
@@ -102,6 +104,8 @@
  */
 #define CONSOLE_MAX_SUBS  8         /* maximum subscribers */
 #define CONSOLE_LOG_SIZE  16384u   /* default is 16384 bytes, log kept in RAM for late-attaching consoles */
+#define CONSOLE_BG        UINT32_C(0x000a0a0a)
+#define CONSOLE_FG        UINT32_C(0x0033ff66)
 
 /* VFS settings
  * Ref: src/core/vfs.h
@@ -121,12 +125,6 @@
 #define SYM_TAG_INFO        "\x1b[0;37m[ INFO ]\x1b[0m"     // Standard White
 #define SYM_TAG_WARNING     "\x1b[1;33;7m[ WARN ]\x1b[0m"   // Amber/Yellow inverted, bold
 #define SYM_TAG_ERROR       "\x1b[1;91;7m[ ERR  ]\x1b[0m"   // Bright Red inverted, bold
-
-/* fbcon settings
- * Ref: src/ext/fbcon/fbcon.h
- */
-#define SYM_FBCON_BG UINT32_C(0x000a0a0a)
-#define SYM_FBCON_FG UINT32_C(0x0033ff66)
 
 /* Command dispatcher settings
  * Ref: src/core/cmd.h
