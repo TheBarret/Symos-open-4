@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <limine.h>
+#include <core/version.h>
 #include <core/dev/keyboard.h>
 
 
@@ -14,8 +15,6 @@
 /* Framebuffer muxer: one active channel owns the screen and the keyboard.
  * Thread context only (except display_seize from panic); no locking. */
 
-#define DISPLAY_MAX_CHANNELS 8
-#define DISPLAY_CONSOLE      0                 /* first registered channel */
 #define DISPLAY_HOTKEY       KBD_KEY_F1        /* always returns to console */
 
 struct display_channel {

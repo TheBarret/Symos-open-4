@@ -21,8 +21,6 @@
 /* Composition library */
 /* codebase: 0.4.0 */
 
-#define DISPLAY_COMP      1                 /* second registered channel */
-
 static comp_surface_t screen;
 static bool screen_native;      /* fb layout is 0x00RRGGBB, same as COMP colours */
 
