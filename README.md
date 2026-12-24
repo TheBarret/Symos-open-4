@@ -1,4 +1,5 @@
-# Symos `0.4.0` - 64bits, single-thread, monolithic kernel
+# Symos `0.4.0`
+*64bits, single-thread, monolithic kernel*  
 
 A 4th generation of the Symbiote kernel.  
 - experiment: `display` render muxer (stream buffers)
