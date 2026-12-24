@@ -10,7 +10,6 @@
 
 #include <core/services/package.h>
 #include <core/services/cronjob.h>
-#include <core/services/comp.h>
 
 #include <ext/tools/memtest.h>
 #include <ext/tools/vheap.h>
@@ -34,11 +33,6 @@ SYM_COMMAND(mods, "", "Display embedded modules", cmd_pkg_list);
 
 /* pic.h */
 SYM_COMMAND(lapic, "", "Display LAPIC status", cmd_lapic_fn);
-
-
-/* comp.h composite testers  */
-SYM_COMMAND(cmp, "", "Compositor smoke test", cmd_comp_fn);
-SYM_COMMAND(cmpag, "", "Compositor alpha + gradient test", cmd_cmpa_fn);
 
 /* cronjob.h */
 SYM_COMMAND(cron, "", "Display cronjob status", cmd_cron_info_fn);
