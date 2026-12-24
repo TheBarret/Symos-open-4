@@ -14,6 +14,7 @@
 #include <core/cmd.h>
 #include <core/ext.h>
 #include <core/bootstrap.h>
+#include <ext/system/memory.h>
 
 /* System-level commands & utilities */
 
@@ -70,24 +71,6 @@ static int cmd_reboot_fn(const struct cmd_args *a) {
     return CMD_OK;      /* not reached */
 }
 
-
-
-/*  irqs
-static int cmd_irqs(const struct cmd_args *a) {
-    (void)a;
-    kprintf("irq  handler   count        spurious  unhandled\n");
-    for (int i = 0; i < 16; i++) {
-        struct irq_info in = irq_get_info(i);
-        if (!in.registered && in.count == 0 && in.spurious == 0 && in.unhandled == 0)
-            continue;
-        kprintf("%3d  %-8s  %-11llu  %-8llu  %llu\n", i, in.registered ? "yes" : "-",
-                U(in.count), U(in.spurious), U(in.unhandled));
-    }
-    return 0;
-}
-SYM_COMMAND(irqs    , "", "IRQ interrupt status", cmd_irqs);
- */
-
 /*  uptime */
 
 static int cmd_uptime(const struct cmd_args *a) {
@@ -126,13 +109,6 @@ static int cmd_help(const struct cmd_args *a) {
     return rc;
 }
 
-SYM_COMMAND(date , "", "Display time and date", cmd_gettime_fn);
-SYM_COMMAND(version , "", "Display kernel version", cmd_version_fn);
-SYM_COMMAND(clear   , "", "Clear screen (ANSI)", cmd_clear_fn);
-SYM_COMMAND(halt    , "", "Halt Machine (shutdown)", cmd_halt_fn);
-SYM_COMMAND(reset    , "", "Reboot Machine", cmd_reboot_fn);
-SYM_COMMAND(uptime  , "", "Time since boot", cmd_uptime);
-SYM_COMMAND(help    , "[command:str...]", "List all commands or inspect with help <cmd>", cmd_help);
 
 /* Ramfs operations */
 
@@ -277,6 +253,19 @@ SYM_COMMAND(cd  , "[path:str]",  "Ramfs: Change directory", cmd_cd_fn);
 SYM_COMMAND(cat , "<file:str>",  "Ramfs: Concatenate file contents", cmd_cat_fn);
 SYM_COMMAND(rm  , "<file:str>",  "Ramfs: Remove file or directory", cmd_rm_fn);
 
+SYM_COMMAND(help    , "[command:str...]", "List all commands or inspect with help <cmd>", cmd_help);
+SYM_COMMAND(date , "", "Display time and date", cmd_gettime_fn);
+SYM_COMMAND(version , "", "Display kernel version", cmd_version_fn);
+SYM_COMMAND(clear   , "", "Clear screen (ANSI)", cmd_clear_fn);
+SYM_COMMAND(halt    , "", "Halt Machine (shutdown)", cmd_halt_fn);
+SYM_COMMAND(reset    , "", "Reboot Machine", cmd_reboot_fn);
+SYM_COMMAND(uptime  , "", "Time since boot", cmd_uptime);
+/* memory.h */
+SYM_COMMAND(mem, "", "Display memory status", cmd_mem_fn);
+SYM_COMMAND(md, "[a:str] [b:str] [c:str]", "Memory dump tool (args: scan, <index> [off] [len], addr <hex>, phys <hex>)", cmd_memdump_fn);
+
+
+
 /* extension greeter */
 static int system_ext_init(void) { return 0; }
-SYM_EXTENSION(system, system_ext_init, EXT_PRIO_SERVICE);
+SYM_EXTENSION(shell, system_ext_init, EXT_PRIO_ALWAYS_FIRST);
