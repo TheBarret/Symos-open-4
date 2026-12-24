@@ -1,10 +1,11 @@
 # Symos `0.4.0` - 64bits, single-thread, monolithic kernel
 
 A 4th generation of the Symbiote kernel.  
-- testing: `composite` renderer (2d drawing library)
-- testing: `chronos` scheduler (linux convention)
+- experiment: `display` render muxer (stream buffers)
+- experiment: `composite` renderer (2d drawing library)
+- experiment: `chronos` scheduler (linux convention)
 
-<img width="1286" height="863" alt="bootlog" src="https://github.com/user-attachments/assets/d2727bdd-c41d-43f2-9aab-8cb5d5025595" />  
+<img width="1286" height="863" alt="bootlog" src="https://github.com/user-attachments/assets/41d5b73f-a238-4375-9abb-7c1c0c931278" />
 
 ### Kernel Tools & Inspection
 
