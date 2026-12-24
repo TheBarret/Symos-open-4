@@ -33,7 +33,7 @@
 #include <core/services/terminal.h>
 #include <core/services/comp.h>
 #include <core/services/cronjob.h>
-
+#include <core/services/display.h>
 
 /* bootstrap.h: final approach for kernel
  *
@@ -69,7 +69,7 @@ bool machine_has_fb(void) { return g_fb_seen; }
 bool machine_has_comp(void) { return g_comp_seen; }
 
 /* pointer state, in framebuffer pixels */
-const struct limine_framebuffer *g_screen_buffer;
+//const struct limine_framebuffer *g_screen_buffer;
 
 /* helpers */
 
@@ -116,12 +116,12 @@ static uint32_t run_drain(void *ctx, uint32_t budget) {
     return (processed < budget) ? processed : budget;
 }
 
-static uint32_t run_shell(void *ctx, uint32_t budget) {
+static uint32_t run_display(void *ctx, uint32_t budget) {
     (void)ctx;
     uint32_t processed = 0;
     char c = 0;
     while (processed < budget && kbd_poll(&c) == KBD_CHAR) {
-        shell_tick(c);
+        display_key(KBD_CHAR, c);
         processed++;
     }
     return processed;
@@ -129,16 +129,17 @@ static uint32_t run_shell(void *ctx, uint32_t budget) {
 
 static uint32_t run_mouse(void *ctx, uint32_t budget) {
     (void)ctx;
-    if (!g_screen_buffer) return 0;
+    const struct limine_framebuffer *fb = display_fb();
+    if (!fb) return 0;
 
     struct mouse_event ev;
-    mouse_state_t  *m           = mouse_state();
-    uint32_t        processed   = 0;
-    bool            moved       = false;
+    mouse_state_t  *m         = mouse_state();
+    uint32_t        processed = 0;
+    bool            moved     = false;
 
     while (processed < budget && mouse_poll(&ev)) {
-        int32_t nx = clamp(m->x + ev.dx, g_screen_buffer->width);
-        int32_t ny = clamp(m->y + ev.dy, g_screen_buffer->height);
+        int32_t nx = clamp(m->x + ev.dx, fb->width);
+        int32_t ny = clamp(m->y + ev.dy, fb->height);
         if (nx != m->x || ny != m->y) moved = true;
         m->x = nx;
         m->y = ny;
@@ -147,7 +148,7 @@ static uint32_t run_mouse(void *ctx, uint32_t budget) {
         processed++;
     }
 
-    if (moved) { term_cursor_move(m->x, m->y); }
+    if (moved) { display_pointer_move(m->x, m->y); }
     return processed;
 }
 
@@ -155,7 +156,7 @@ static uint32_t run_mouse(void *ctx, uint32_t budget) {
 /* hardcoded essential tasks for the kernel to operate properly */
 static struct task g_tasks_base[] = {
     { .name = "Timers",   .run = run_drain, .budget = 128, .period = 5  }, // 200 Hz (5 ms)
-    { .name = "Shell",    .run = run_shell, .budget = 512, .period = 33 }, // ~30 Hz (33 ms)
+    { .name = "Display",  .run = run_display, .budget = 512, .period = 33 }, // ~30 Hz (33 ms)
 };
 /* mouse is considered optional, bootstrap will grab mouse task if its detected */
 static struct task g_task_mouse = { .name = "Mouse",    .run = run_mouse, .budget = 256, .period = 8  }; // 125 Hz (8 ms)
@@ -166,16 +167,23 @@ static struct task g_task_mouse = { .name = "Mouse",    .run = run_mouse, .budge
 static void load_peripherals(void) {
     log_write("bootstrap.h: load_peripherals() starting...\n");
 
-    /* terminal */
-    g_fb_seen = term_init();                /* terminal framebuffer console */
+    /* display muxer owns the framebuffer; must come before any channel */
+    if (!display_init()) {
+        klog_error("no usable framebuffer, halting...\n");
+        cpu_halt_forever();
+    }
+    log_write("bootstrap.h: display muxer is enabled\n");
+
+    /* terminal, registers as DISPLAY_CONSOLE (id 0), owns text rendering */
+    g_fb_seen = term_init();
     if (!g_fb_seen) {
         klog_error("no terminal detected, halting...\n");
         cpu_halt_forever();
     } else {
-        g_screen_buffer = term_get_fb();
         log_write("bootstrap.h: terminal is enabled\n");
     }
-    /* keyboard */
+
+    /* keyboard, required */
     if (!g_kbd_seen) g_kbd_seen = kbd_init();
     if (!g_kbd_seen) {
         klog_error("no PS/2 keyboard detected, halting...\n");
@@ -183,21 +191,21 @@ static void load_peripherals(void) {
     } else {
         log_write("bootstrap.h: PS/2 keyboard is enabled\n");
     }
-    /* mouse */
+
+    /* mouse, optional, detect only; task registration is deferred */
     if (!g_mouse_seen) g_mouse_seen = mouse_init();
     if (!g_mouse_seen) {
         klog_warning("no PS/2 mouse detected, skipping...\n");
         log_write("bootstrap.h: no PS/2 mouse detected\n");
     } else {
-        if (g_screen_buffer) {
-            mouse_state_t *m = mouse_state();
-            m->x = (int32_t)(g_screen_buffer->width / 2);
-            m->y = (int32_t)(g_screen_buffer->height / 2);
-            if (!loop_add(&g_task_mouse)) {
-                klog_warning("bootstrap.h: loop_add(%s) failed\n", g_task_mouse.name);
-            } else {
-                log_write("bootstrap.h: PS/2 mouse is enabled\n");
-            }
+        mouse_state_t *m = mouse_state();
+        const struct limine_framebuffer *fb = display_fb();
+        m->x = (int32_t)(fb->width  / 2);
+        m->y = (int32_t)(fb->height / 2);
+        if (!loop_add(&g_task_mouse)) {
+            klog_warning("bootstrap.h: loop_add(%s) failed\n", g_task_mouse.name);
+        } else {
+            log_write("bootstrap.h: PS/2 mouse detected\n");
         }
     }
 }
@@ -267,60 +275,54 @@ void machine_shutoff(void) {
 }
 
 bool bootstrap(void) {
-    /* bootstrap should only run once */
     if (g_bootstrap_lock) {
         klog_warning("bootstrap.h: bootstrap() is locked\n");
         log_write("bootstrap.h: bootstrap() **locked**\n");
         return false;
     }
 
-    if (!SYM_SHOW_BOOTLOG) { kprintf("\x1b[2J\x1b[H"); /* clean up */ }
-    g_bootstrap_lock = true;    /* seal off bootstrap logic */
+    if (!SYM_SHOW_BOOTLOG) { kprintf("\x1b[2J\x1b[H"); }
+    g_bootstrap_lock = true;
     log_open("/kernel.log");
     print_bootstrap_info();
-    load_peripherals();         /* kbd, mouse, console */
-    load_libraries();           /* discrete library initializers */
+    load_peripherals();
+    load_libraries();
 
-    /* PCI */
     if (SYM_USE_PCI) {
         log_write("bootstrap.h: pci_discover() launching...\n");
         if (pci_discover()) {
-            pci_catalog_build();    /* analyze devices */
-            pci_catalog_report();   /* inspection */
+            pci_catalog_build();
+            pci_catalog_report();
         }
     }
 
-    /* UNIFIED BUS */
     log_write("bootstrap.h: bus_init() launching...\n");
     bus_init();
 
-    /* COMPOSITE RENDER */
     if (SYM_USE_COMP) {
         log_write("bootstrap.h: comp_screen_init() launching...\n");
         g_comp_seen = comp_screen_init();
         if (!g_comp_seen) { klog_warning("compositing renderer is disabled"); }
     }
 
-    /* EXTENSIONS */
     log_write("bootstrap.h: ext_init_all() launching...\n");
-    ext_init_all();             /* extension dispatcher */
-    cmd_selfcheck();            /* command table, self-test */
+    ext_init_all();
+    cmd_selfcheck();
     klog_info("Loading complete, ext=%zu, commands=%zu\n", ext_count(), cmd_count());
 
-    /* PRIMERS */
+    /* required tasks */
     for (size_t i = 0; i < sizeof g_tasks_base / sizeof g_tasks_base[0]; i++) {
         if (!loop_add(&g_tasks_base[i])) {
             klog_warning("bootstrap.h: loop_add(%s) failed\n", g_tasks_base[i].name);
             return false;
         }
     }
-    /* TASKS */
+
     if (!bootstrap_primed()) {
         klog_error("bootstrap.h: bootstrap_primed() failed\n");
         cpu_halt_forever();
     }
 
-    /* SHELL */
     shell_init();
     kprintf("Welcome, type 'help' for commands.%s\n", SYM_VERBOSE ? "**[LOG MODE]**" : "");
     return true;

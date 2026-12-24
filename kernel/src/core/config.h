@@ -74,6 +74,14 @@
 #define PIT_CMD   0x43
 #define TIMER_MAX_TASKS 16u
 
+/* Display Muxer settings
+ * Ref: src/core/services/display.c, display.h
+ */
+#define DISPLAY_MAX_CHANNELS 8
+#define DISPLAY_CONSOLE      0                 /* text channel */
+#define DISPLAY_COMP         1                 /* gfx channel */
+
+
 /* Keyboard settings
  * Ref: src/core/dev/keyboard.c, keyboard.h
  */
