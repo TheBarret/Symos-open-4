@@ -9,7 +9,7 @@ A 4th generation of the Symbiote kernel.
 
 ### Kernel Tools & Inspection
 
-<img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/fe422487-8eb0-432c-9f7b-436c8fecf410" />
+<img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/50c29c25-2a5c-4d06-b330-d0073766887d" />
 <img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/e77dcae9-1a17-4a55-adce-6dc3e185ebc9" />
 
 ### 2D Composite Renderer
