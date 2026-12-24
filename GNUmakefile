@@ -6,7 +6,7 @@ IMAGE_NAME := symbiote-x86_64
 
 # Extensions to build into the image (see kernel/src/ext/). Override like:
 #   make EXTENSIONS="hello"       headless image, serial console only
-EXTENSIONS ?= system memory tools
+EXTENSIONS ?= system tools splash
 
 # QEMU flags. sends the serial console to your terminal.
 # STDIO			: -serial stdio
