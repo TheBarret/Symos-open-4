@@ -15,8 +15,10 @@
 #include <core/kprintf.h>
 #include <core/klog.h>
 #include <core/loop.h>
+#include <core/shell.h>
 #include <core/services/terminal.h>
 #include <core/services/logger.h>
+#include <core/services/display.h>
 
 /* Assets */
 #include <ext/assets/fonts.h>
@@ -24,12 +26,6 @@
 /* Flanterm Terminal c99 (Mintsuki) https://github.com/mintsuki/flanterm */
 #include <flanterm.h>
 #include <flanterm_backends/fb.h>
-
-/* Priority orders:
- * Terminal is the primary output device, it owns the framebuffer,
- * Composition renderer is a guest in this context,
- * expected to use terminal muters to step-down the terminal temporary.
- */
 
 /* codebase: 0.4.0 */
 
@@ -103,7 +99,6 @@ static void pointer_show(void) {
 
 static void term_write(const char *buf, size_t len) {
     if (term_muted) return;
-    pointer_hide();
     size_t start = 0;
     for (size_t i = 0; i < len; i++) {
         if (buf[i] == '\n') {
@@ -113,7 +108,6 @@ static void term_write(const char *buf, size_t len) {
         }
     }
     flanterm_write(term, buf + start, len - start);
-    pointer_show();
 }
 
  /* front-ends: bus, console subscribed */
@@ -275,46 +269,56 @@ void term_put_pixel(int32_t x, int32_t y, uint32_t color) {
     row[ux] = color;
 }
 
+/* migration to display.h */
 
-/* waiter (isr safe) */
-
-static bool term_wait_active = false;   /* gate */
-
-int term_wait(enum kbd_key target) {        /* make thread wait for keystroke */
-    if (term_wait_active)  { return 1; }
-    term_wait_active = true;
-    log_write("terminal.h: term_wait(target=%u) started\n", (unsigned)target);
-    for (;;) {
-        char c = 0;
-        uint64_t flags = cpu_irq_save();
-        if (kbd_poll(&c) == KBD_SPECIAL) {
-            if (c == (char)target) {
-                cpu_irq_restore(flags);
-                log_write("terminal.h: term_wait(target=%u) interrupted\n", (unsigned)target);
-                term_wait_active = false;
-                return 0;
-            }
-        }
-        /* enable IRQs and halt until next interrupt. */
-        cpu_sti_hlt();
-        cpu_irq_restore(flags);
-    }
-    log_write("terminal.h: term_wait(target=%u) unexpected exit\n", (unsigned)target);
-    term_wait_active = false;
-    return 0; /* should never reached */
+static bool term_can_draw(void) {
+    if (term == NULL) return false;
+    if (term_muted)   return false;
+    if (display_active() != DISPLAY_CONSOLE) return false;
+    return true;
 }
+
+static void console_enter(void) {
+    /* console just became active: enable autoflush so flanterm repaints
+     * immediately on the next write, and flush anything buffered while away */
+    if (term == NULL) return;
+    flanterm_set_autoflush(term, true);
+    flanterm_flush(term);
+}
+
+static void console_leave(void) {
+    /* console is going inactive: stop autoflushing so flanterm keeps
+     * buffering text without touching pixels */
+    if (term == NULL) return;
+    flanterm_set_autoflush(term, false);
+}
+
+static void console_key(enum kbd_event type, char c) {
+    /* key events routed here by display_key() while console is active */
+    if (type == KBD_CHAR) shell_tick(c);
+    /* KBD_SPECIAL (arrows, etc.) handled here if/when needed */
+}
+
+static const struct display_channel console_channel = {
+    .name    = "console",
+    .pointer = true,
+    .enter   = console_enter,
+    .leave   = console_leave,
+    .key     = console_key,
+};
 
 
 /* setup */
 static int term_allocate(void) {
-    fb = boot_framebuffer();
-    if (fb == NULL) {
-        klog_error("terminal.h: term_allocate() framebuffer is not provided\n");
+    const struct limine_framebuffer *dfb = display_fb();
+    if (dfb == NULL) {
+        klog_error("terminal.h: display muxer not initialized\n");
         return 1;
     }
+    fb = (struct limine_framebuffer *)dfb;   /* local alias for geometry/masks */
+
     if (fb->memory_model != LIMINE_FRAMEBUFFER_RGB || fb->bpp != 32) {
-        klog_error("terminal.h: term_allocate() framebuffer mismatch (flanterm bpp=%u, limine=%u)\n",
-                 (unsigned)fb->bpp, (unsigned)LIMINE_FRAMEBUFFER_RGB);
+        klog_error("display.h: no usable 32bpp RGB framebuffer\n");
         return 2;
     }
 
@@ -333,26 +337,41 @@ static int term_allocate(void) {
         FLANTERM_FB_ROTATE_0,
         true);
     if (term == NULL) {
-        klog_error("terminal.h: term_allocate() terminal is not provided\n");
+        klog_error("terminal.h: Flanterm not initialized\n");
         return 3;
     }
+
+    /* First registration → id 0 = DISPLAY_CONSOLE.
+     * Must come before any other display_register() in bootstrap order. */
+    int id = display_register(&console_channel);
+    if (id != DISPLAY_CONSOLE) {
+        klog_error("terminal.h: display returned invalid channel id\n");
+        return 4;
+    }
+
+    /* start with autoflush off; console_enter() turns it on when active.
+     * display_init() likely sets active = DISPLAY_CONSOLE, so if console is
+     * already active at register time, enter() may not fire — ensure state. */
+    flanterm_set_autoflush(term, true);
+
     if (console_register(&term_sink) != CONSOLE_OK) {
-        klog_error("terminal.h: console_register() failed, term_sink is not subscribed!\n");
+        klog_error("terminal.h: console_register() failed\n");
         return 1;
     }
-    klog("• TERMINAL [OK] width=%u, height=%u, bg=%u, fg=%u\n",
-        (unsigned)fb->width, (unsigned)fb->height, (unsigned)theme_bg, (unsigned)theme_fg);
+
+    klog("• TERMINAL [OK] display=%i, bg=%u, fg=%u\n",
+        (int)id, (unsigned)theme_bg, (unsigned)theme_fg);
     log_write("terminal.h: term_allocate(width=%u,height=%u,bg=%u,fg=%u)\n",
-             (unsigned)fb->width, (unsigned)fb->height, (unsigned)theme_bg, (unsigned)theme_fg);
+             (unsigned)fb->width, (unsigned)fb->height,
+             (unsigned)theme_bg, (unsigned)theme_fg);
     return 0;
 }
 
-/* entry */
+/* tail */
 bool term_init(void) {
     if (term_allocate() == 0) {
-        term_set_pointer_muted(false);
         term_set_muted(false);
-        return true;
+        return term_can_draw();
     }
     return false;
 }

@@ -14,12 +14,14 @@
 #include <core/services/terminal.h>
 #include <core/services/logger.h>
 #include <core/services/comp.h>
+#include <core/services/display.h>
 
 #include <ext/assets/fonts.h>
 
 /* Composition library */
 /* codebase: 0.4.0 */
 
+#define DISPLAY_COMP      1                 /* second registered channel */
 
 static comp_surface_t screen;
 static bool screen_native;      /* fb layout is 0x00RRGGBB, same as COMP colours */
@@ -118,6 +120,29 @@ void comp_clear(comp_surface_t *s, comp_color_t color) {
 }
 
 /* ********************************************************************** */
+/* display migration */
+
+static bool comp_can_draw(void) { return screen_native && display_active() == DISPLAY_COMP; }
+
+static void comp_enter(void) { return; }
+
+static void comp_leave(void) { }
+
+static void comp_key(enum kbd_event type, char c) {
+    if (type == KBD_SPECIAL && c == (char)KBD_KEY_ESC)
+        display_switch(DISPLAY_CONSOLE);
+}
+
+static const struct display_channel comp_channel = {
+    .name    = "composite",
+    .pointer = true,
+    .enter   = comp_enter,
+    .leave   = comp_leave,
+    .key     = comp_key,
+};
+
+
+/* ********************************************************************** */
 /* present: dt == NULL copies the whole frame, otherwise only the dirty rects.
  * The screen is write-only here: rows are copied, never read back. */
 
@@ -143,9 +168,15 @@ void comp_present(uint8_t *fb, uint32_t fb_pitch, const comp_surface_t *frame, c
 }
 
 /* convenience: present to the real screen (declare it in comp.h) */
+//void comp_screen_present(const comp_surface_t *frame, const comp_dirty_tracker_t *dt) {
+//    const struct limine_framebuffer *fb = term_get_fb();
+//    if (fb == NULL || !screen_native) return;
+//    comp_present((uint8_t *)fb->address, (uint32_t)fb->pitch, frame, dt);
+//}
 void comp_screen_present(const comp_surface_t *frame, const comp_dirty_tracker_t *dt) {
-    const struct limine_framebuffer *fb = term_get_fb();
-    if (fb == NULL || !screen_native) return;
+    if (!comp_can_draw()) return;
+    const struct limine_framebuffer *fb = display_fb();
+    if (fb == NULL) return;
     comp_present((uint8_t *)fb->address, (uint32_t)fb->pitch, frame, dt);
 }
 
@@ -371,9 +402,9 @@ void comp_fill_gradient_rect(comp_surface_t *s, int32_t x, int32_t y, uint32_t w
 /* Screen-copy */
 
 void comp_screen_put(const comp_surface_t *src, int32_t x, int32_t y) {
-    if (!screen_native || !src || !src->pixels || x < 0 || y < 0) return;
+    if (!comp_can_draw() || !src || !src->pixels || x < 0 || y < 0) return;
     if ((uint32_t)x + src->width > screen.width || (uint32_t)y + src->height > screen.height) return;
-    for (uint32_t r = 0; r < src->height; r++)          /* opaque copy: the screen is never read */
+    for (uint32_t r = 0; r < src->height; r++)
         memcpy(screen.pixels + (size_t)(y + r) * screen.stride + x,
                src->pixels + (size_t)r * src->stride, (size_t)src->width * 4);
 }
@@ -413,6 +444,7 @@ uint32_t comp_string_width(string str) { return (uint32_t)(str.count * 8); }
 uint32_t comp_text_width(const char *cstr) { return (uint32_t)(string_of(cstr).count * 8); }
 uint32_t comp_text_height(void) { return 8; }
 
+
 /* ********************************************************************** */
 /* smoke test 1: allocate a screen-sized frame, draw, present, free */
 
@@ -427,8 +459,9 @@ int cmd_comp_fn(const struct cmd_args *a) {
         return 1;
     }
 
-    term_set_muted(true);
-    term_set_pointer_muted(true);
+    //term_set_muted(true);
+    //term_set_pointer_muted(true);
+    display_switch(DISPLAY_COMP); /* switch display */
 
     size_t during = pmm_get_stats().free_frames;
 
@@ -466,17 +499,18 @@ int cmd_comp_fn(const struct cmd_args *a) {
         comp_screen_present(&frame, &dt);
         timer_sleep_ms(8);
     }
+    char wait_out;
+    kbd_wait(&wait_out);
 
-    term_wait((char)KBD_KEY_ESC); /* wait for kb->escape */
-
+    display_switch(DISPLAY_CONSOLE);      /* switch to console */
     comp_surface_destroy_ex(&frame);
     term_full_refresh();
 
     klog_info("comp.h: free frames before=%zu during=%zu after=%zu\n",
               before, during, pmm_get_stats().free_frames);
 
-    term_set_muted(false);
-    term_set_pointer_muted(false);
+    //term_set_muted(false);
+    //term_set_pointer_muted(false);
     return CMD_OK;
 }
 
@@ -491,8 +525,9 @@ int cmd_cmpa_fn(const struct cmd_args *a) {
         klog_error("comp.h: frame allocation failed\n");
         return 1;
     }
-    term_set_muted(true);
-    term_set_pointer_muted(true);
+    //term_set_muted(true);
+    //term_set_pointer_muted(true);
+    display_switch(DISPLAY_COMP); /* switch display */
 
     /* backdrop: a dark vertical gradient */
     comp_gradient_t bg = { COMP_RGB(16, 20, 40), COMP_RGB(48, 24, 64), COMP_GRAD_VERTICAL };
@@ -524,12 +559,15 @@ int cmd_cmpa_fn(const struct cmd_args *a) {
 
     comp_screen_present(&frame, NULL);
     //timer_sleep_ms(4000);
-    term_wait((char)KBD_KEY_ESC);
+    //term_wait((char)KBD_KEY_ESC);
+    char wait_out;
+    kbd_wait(&wait_out);
 
+    display_switch(DISPLAY_CONSOLE);      /* switch to console */
     comp_surface_destroy_ex(&frame);
     term_full_refresh();
-    term_set_muted(false);
-    term_set_pointer_muted(false);
+    //term_set_muted(false);
+    //term_set_pointer_muted(false);
     return CMD_OK;
 }
 
@@ -560,20 +598,26 @@ static char *comp_get_mode(void) {
 }
 
 bool comp_screen_init(void) {
-    const struct limine_framebuffer *fb = term_get_fb();
+    const struct limine_framebuffer *fb = display_fb();
     if (fb == NULL || fb->bpp != 32) {
-        log_write("comp.h: framebuffer was invalid (null or incorrect bbp)\n");
+        klog_error("comp.h: no usable 32bpp RGB framebuffer\n");
         return false;
     }
-    /* stride in pixels */
     log_write("comp.h: initializing surface...\n");
     comp_surface_init(&screen, (uint32_t *)fb->address, (uint32_t)fb->width, (uint32_t)fb->height, (uint32_t)(fb->pitch / 4));
-    screen.owner = MODE_BORROWED; /* important, terminal.h is owner, comp.h is guest */
+    screen.owner = MODE_BORROWED;
     screen_native = fb->red_mask_shift == 16 && fb->green_mask_shift == 8 && fb->blue_mask_shift == 0;
-    /* verbosity */
+
+    //DISPLAY_COMP = display_register(&comp_channel);
+    int32_t display_id = display_register(&comp_channel);
+    if (display_id < 0) {
+        klog_error("comp.h: display_register(comp) failed\n");
+        return false;
+    }
+    //log_write("comp.h: display_register(name=comp,id=%d)\n", DISPLAY_COMP);
     log_write("comp.h: success, mode=%s, native=%s\n",
              comp_get_mode(), screen_native ? "true" : "false");
-    klog("• COMP     [OK] composite library, mode=%s, native=%s\n",
-        comp_get_mode(), screen_native ? "true" : "false");
+    klog("• COMP     [OK] display=%i, mode=%s, native=%s\n",
+        (int)display_id, comp_get_mode(), screen_native ? "true" : "false");
     return true;
 }
