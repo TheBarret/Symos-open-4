@@ -11,7 +11,6 @@
 
 /* general settings */
 #define SYM_USE_PCI         true    /* use PCI probe */
-#define SYM_USE_COMP        true    /* use 2d compositing library (requires frambuffer) */
 #define SYM_USE_CRON        true    /* use cron deamon (requires CMOS) */
 
 /* debugging */
@@ -80,8 +79,8 @@
  * Ref: src/core/services/display.c, display.h
  */
 #define DISPLAY_MAX_CHANNELS 8
-#define DISPLAY_CONSOLE      0                 /* text channel */
-#define DISPLAY_COMP         1                 /* gfx channel */
+#define DISPLAY_CONSOLE      0 /* reserved for console */
+#define DISPLAY_BOOT         1 /* reserved for boot splash */
 
 
 /* Keyboard settings
@@ -110,8 +109,8 @@
 /* VFS settings
  * Ref: src/core/vfs.h
  */
-#define VFS_PATH_MAX 128
-#define VFS_NAME_MAX 32
+#define VFS_PATH_MAX 128    /* path length */
+#define VFS_NAME_MAX 32     /* name length */
 
 /* Klog settings
  * Ref: src/core/klog.h

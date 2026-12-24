@@ -13,5 +13,5 @@ void machine_reboot(void);
 bool machine_has_mouse(void);
 bool machine_has_kbd(void);
 bool machine_has_fb(void);
-bool machine_has_comp(void);
+bool machine_has_display(void);
 #endif
