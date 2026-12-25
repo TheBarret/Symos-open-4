@@ -12,9 +12,10 @@ EXTENSIONS ?= system tools splash
 # STDIO			: -serial stdio
 # RTC			: -rtc base=localtime  		(transfer host rtc)
 # CPU			: -cpu max 					(transfer capabilities)
-# NIC			: -netdev user,id=n0,hostfwd=tcp::8080-:80 -device e1000e,netdev=n0   (transfer networking)
+# HTTP ONLY		: -netdev user,id=n0,hostfwd=tcp::8080-:80 -device e1000e,netdev=n0   (transfer networking)
+# ICMP ONLY     : -netdev user,id=n0 -device e1000e,netdev=n0
 # Debugger		: -no-reboot -d int,cpu_reset -D qemu.log
-QEMUFLAGS := -m 32M -serial stdio -cpu max -rtc base=localtime
+QEMUFLAGS := -m 32M -serial stdio -cpu max -rtc base=localtime -netdev user,id=n0 -device e1000e,netdev=n0
 
 override QEMU_MACHINE := -M q35
 override QEMU_UEFI := -drive if=pflash,unit=0,format=raw,file=edk2-ovmf-bins/ovmf-code-x86_64.fd,readonly=on
