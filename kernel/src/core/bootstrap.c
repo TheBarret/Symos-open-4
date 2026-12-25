@@ -20,6 +20,8 @@
 #include <core/dev/rtc.h>
 #include <core/dev/catalog.h>
 
+#include <core/network/arp.h>
+
 #include <core/kprintf.h>
 #include <core/klog.h>
 #include <core/panic.h>
@@ -34,6 +36,10 @@
 #include <core/services/terminal.h>
 #include <core/services/cronjob.h>
 #include <core/services/display.h>
+#include <core/services/mmio.h>
+
+#include <core/network/net.h>
+#include <core/network/e1000e.h>
 
 /* bootstrap.h: final approach for kernel
  *
@@ -62,11 +68,13 @@ static bool g_dmuxer_seen = false;
 static bool g_kbd_seen = false;
 static bool g_mouse_seen = false;
 static bool g_fb_seen = false;
+static bool g_net_seen = false;
 
 bool machine_has_mouse(void) { return g_mouse_seen; }
 bool machine_has_kbd(void) { return g_kbd_seen; }
 bool machine_has_fb(void) { return g_fb_seen; }
 bool machine_has_display(void) { return g_dmuxer_seen; }
+bool machine_has_network(void) { return g_net_seen; }
 
 
 
@@ -258,6 +266,14 @@ static bool load_libraries(void) {
     return true;
 }
 
+static bool load_network(void) {
+    bool g_net_ready = net_init();
+    bool g_net_tested = net_selftest();
+
+    g_net_seen = (g_net_ready && g_net_tested);
+
+    return g_net_seen;
+}
 
 /* interface */
 
@@ -299,7 +315,9 @@ bool bootstrap(void) {
         if (pci_discover()) {
             pci_catalog_build();
             pci_catalog_report();
+            if (!load_network()) { log_write("bootstrap.h: load_network() failed\n"); }
         }
+        mmio_report();
     }
     /* bus layer */
     log_write("bootstrap.h: bus_init() launching...\n");

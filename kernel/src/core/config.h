@@ -156,6 +156,14 @@ enum ext_prio {
  */
 #define LOOP_MAX_TASKS 16u
 
+/* MMIO window in kernel VA. 2 MiB is enough for one NIC BAR0 (128 KiB)
+ * plus headroom for future devices. Must not collide with the kernel
+ * image (0xFFFFFFFF80000000) or HHDM (0xFFFF800000000000).
+ * ref: /core/services/mmio.h, mmio.c
+ * */
+#define MMIO_MAX_REGIONS    32
+#define MMIO_WINDOW_BASE    0xFFFFA00000000000ull
+#define MMIO_WINDOW_SIZE    (2ull * 1024 * 1024)
 
 /* PCI settings
  * Ref: src/core/dev/pci.h, catalog.h
@@ -180,6 +188,37 @@ enum ext_prio {
 #define PCI_CATALOG_NAME_LEN 48
 #define PCI_CATALOG_MAX_BARS  6
 
+/* Network settings
+ * Ref: src/core/network
+ */
+#define NET_IP4(a,b,c,d) ((((uint32_t)(a) & 0xFFu) << 24) | (((uint32_t)(b) & 0xFFu) << 16) | (((uint32_t)(c) & 0xFFu) <<  8) |  ((uint32_t)(d) & 0xFFu))
+#define NET_OUR_IP          NET_IP4(10, 0, 2, 15)   /* 10.0.2.15 */
+#define NET_GATEWAY_IP      NET_IP4(10, 0, 2, 2)    /* 10.0.2.2  */
+#define NET_MTU             1500u                   /* default */
+#define NET_FRAME_MAX       2048u                   /* hard cap */
+#define NET_FLUSH_PERIOD    10u                     /* flush period in ms */
+#define NET_FLUSH_BUDGET    8
+#define NET_SELFTEST_RETRIES  200
+#define NET_SELFTEST_SLEEP_MS 10
+
+/* Intel 82574L (e1000e family). PCI 8086:10D3.
+ * driver tunables, ring sizes are descriptors, buffers are bytes.
+ * TX needs only enough ring to cover a burst;
+ * RX wants more so a slow drain doesn't drop frames.
+ */
+
+#define E1000_VENDOR        0x8086
+#define E1000_DEVICE        0x10D3
+#define E1000_TX_RING_DESC  32u     /* bump up to 64~ if you see ring underruns, TX/RX must be equal. */
+#define E1000_RX_RING_DESC  32u
+#define E1000_TX_BUF_SIZE   2048u
+#define E1000_RX_BUF_SIZE   2048u
+
+/* ARP */
+#define ARP_CACHE_SIZE      16          /* fixed discrete cache */
+#define ARP_ENTRY_TTL_MS    60000u      /*  TTL in milliseconds */
+#define ARP_OP_REQUEST      1          /* ARP header on the wire (big-endian), 28 bytes. */
+#define ARP_OP_REPLY        2           /* ARP header on the wire (big-endian), 28 bytes. */
 
 /* Seeds & Random
  * Ref: src/lib/seed.h, src/lib/random.h
