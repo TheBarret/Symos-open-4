@@ -58,7 +58,11 @@
 #define E1000_RCTL_SZ_2048 (0u << 16)
 #define E1000_RCTL_SECRC (1u << 26)
 
-/* TX descriptor */
+/* Legacy TX descriptor: 16 bytes, naturally aligned.
+ * The 82574 requires TDBAL/RDBAL bits 3:0 == 0 (16-byte ring base) and a
+ * 16-byte descriptor stride. Natural layout gives both; `packed` was
+ * unnecessary and pessimized codegen (byte-wise loads/stores for
+ * addr/length, no vectorized zeroing of the ring). */
 struct e1000_tx_desc {
     uint64_t addr;      /* buffer physical address */
     uint16_t length;
@@ -67,9 +71,10 @@ struct e1000_tx_desc {
     uint8_t  status;
     uint8_t  css;
     uint16_t special;
-} __attribute__((packed));
+};
+_Static_assert(sizeof(struct e1000_tx_desc) == 16, "e1000e.h: e1000_tx_desc must be 16 bytes (82574 descriptor stride)");
 
-/* RX descriptor */
+/* Legacy RX descriptor: 16 bytes, naturally aligned. Same stride rules. */
 struct e1000_rx_desc {
     uint64_t addr;      /* buffer physical address (driver fills) */
     uint16_t length;    /* frame length (NIC fills on DD) */
@@ -77,7 +82,8 @@ struct e1000_rx_desc {
     uint8_t  status;    /* DD = bit 0 (NIC fills) */
     uint8_t  errors;
     uint16_t special;
-} __attribute__((packed));
+};
+_Static_assert(sizeof(struct e1000_rx_desc) == 16, "e1000e.h: e1000_rx_desc must be 16 bytes (82574 descriptor stride)");
 
 #define E1000_RXD_STAT_DD  (1u << 0)
 #define E1000_RXD_STAT_EOP (1u << 1)
@@ -115,6 +121,8 @@ struct e1000e {
     bool                  rx_ready;
 };
 
+
+
 bool e1000e_init    (struct e1000e *nic);
 bool e1000e_reset   (struct e1000e *n);
 void e1000e_read_mac(struct e1000e *n);
@@ -123,7 +131,7 @@ bool e1000e_rx_init (struct e1000e *n);
 bool e1000e_rx_poll (struct e1000e *n, void *out, uint16_t *out_len);
 bool e1000e_probe   (struct e1000e *n);
 bool e1000e_send    (struct e1000e *n, const void *frame, uint16_t len);
-void e1000e_tx_reap (struct e1000e *n);
+uint32_t e1000e_tx_reap (struct e1000e *n);
 void e1000e_build_arp(uint8_t *f, const uint8_t *our_mac, uint32_t our_ip, uint32_t target_ip);
 
 bool net_selftest   (void);

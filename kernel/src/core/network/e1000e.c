@@ -82,6 +82,21 @@ bool e1000e_tx_init(struct e1000e *n) {
     uint64_t buf_phys = pmm_alloc_contig(buf_pages);
     if (!buf_phys) { pmm_free(ring_phys, ring_pages); return false; }
 
+    /* 82574 requires TDBAL bits 3:0 == 0 (16-byte ring base).
+     * pmm_alloc_contig returns page-aligned today;
+     * this is a canary in case that ever changes.
+     * Buffer addresses in descriptors are 2048-byte slices from a page-aligned base,
+     * so they're automatically >= 16-byte aligned.
+     */
+    if ((ring_phys & 0xFu) || (buf_phys & 0xFu)) {
+        log_write("e1000e.h: tx ring/buf phys not 16-byte aligned "
+                  "(ring=0x%llx buf=0x%llx)\n",
+                  (unsigned long long)ring_phys, (unsigned long long)buf_phys);
+        pmm_free(ring_phys, ring_pages);
+        pmm_free(buf_phys,  buf_pages);
+        return false;
+    }
+
     n->tx_ring      = (struct e1000_tx_desc *)pmm_phys_to_virt(ring_phys);
     n->tx_ring_phys = ring_phys;
     n->tx_buf       = (uint8_t *)pmm_phys_to_virt(buf_phys);
@@ -122,10 +137,20 @@ bool e1000e_rx_init(struct e1000e *n) {
     const size_t ring_pages = (ring_bytes + PMM_PAGE_SIZE - 1) / PMM_PAGE_SIZE;
     const size_t buf_bytes  = E1000_RX_RING_DESC * E1000_RX_BUF_SIZE;
     const size_t buf_pages  = (buf_bytes + PMM_PAGE_SIZE - 1) / PMM_PAGE_SIZE;
+
     uint64_t ring_phys = pmm_alloc_contig(ring_pages);
     if (!ring_phys) return false;
     uint64_t buf_phys = pmm_alloc_contig(buf_pages);
     if (!buf_phys) { pmm_free(ring_phys, ring_pages); return false; }
+
+    if ((ring_phys & 0xFu) || (buf_phys & 0xFu)) {
+        log_write("e1000e.h: rx ring/buf phys not 16-byte aligned (ring=0x%llx, buffer=0x%llx)\n",
+                  (unsigned long long)ring_phys, (unsigned long long)buf_phys);
+        pmm_free(ring_phys, ring_pages);
+        pmm_free(buf_phys,  buf_pages);
+        return false;
+    }
+
     n->rx_ring      = (struct e1000_rx_desc *)pmm_phys_to_virt(ring_phys);
     n->rx_ring_phys = ring_phys;
     n->rx_buf       = (uint8_t *)pmm_phys_to_virt(buf_phys);
@@ -214,13 +239,16 @@ bool e1000e_probe(struct e1000e *n) {
  * One ring slot is always left empty so full != empty. Single-threaded:
  * no locks, only the network poll path touches the ring.
  */
-void e1000e_tx_reap(struct e1000e *n) {
-    if (!n || !n->tx_ready) return;
+uint32_t e1000e_tx_reap(struct e1000e *n) {
+    uint32_t processed = 0;
+    if (!n || !n->tx_ready) return processed;
     while (n->tx_clean != n->tx_tail) {
         volatile uint8_t *st = &n->tx_ring[n->tx_clean].status;
         if (!(*st & E1000_TXD_STAT_DD)) break;
         n->tx_clean = (n->tx_clean + 1) % E1000_TX_RING_DESC;
+        processed++;
     }
+    return processed;
 }
 
 bool e1000e_send(struct e1000e *n, const void *frame, uint16_t len) {
@@ -228,7 +256,7 @@ bool e1000e_send(struct e1000e *n, const void *frame, uint16_t len) {
 
     /* Full when advancing tail would meet clean (one slot kept empty). */
     if ((n->tx_tail + 1) % E1000_TX_RING_DESC == n->tx_clean) {
-        e1000e_tx_reap(n);
+        e1000e_tx_reap(n); /* we don't need the cycle-n return */
         if ((n->tx_tail + 1) % E1000_TX_RING_DESC == n->tx_clean)
             return false;
     }
