@@ -12,7 +12,7 @@
 /* general settings */
 #define SYM_USE_PCI         true    /* use PCI probe */
 #define SYM_USE_CRON        true    /* use cron deamon (requires CMOS) */
-#define SYM_USE_NETWORK     false   /* use ipv4/icmp */
+#define SYM_USE_NETWORK     false    /* use ipv4/icmp */
 
 /* debugging */
 #define SYM_SHOW_BOOTLOG    true    /* verbosity, echo bootlog */
@@ -254,7 +254,8 @@ enum bus_class {            /* device class table */
     BUS_CLASS_TIMER         = 3,    /* timer.h */
     BUS_CLASS_CLOCK         = 4,    /* rtc.h */
     BUS_CLASS_STORAGE       = 5,    /* vfs.h */
-    BUS_CLASS_AUXILIARY     = 6,    /* utilities */
+    BUS_CLASS_COMP          = 6,    /* composite */
+    BUS_CLASS_AUXILIARY     = 7,    /* utilities */
 };
 
 /* Fail at build */

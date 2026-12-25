@@ -27,6 +27,7 @@ struct port_input;
 struct port_timer;
 struct port_clock;
 struct port_storage;
+struct port_comp;
 struct port_auxiliary;
 
 const struct port_output    *std_output(void);
@@ -34,6 +35,7 @@ const struct port_input     *std_input(void);
 const struct port_timer     *std_timer(void);
 const struct port_clock     *std_clock(void);
 const struct port_storage   *std_storage(void);
+const struct port_comp      *std_graphics(void);
 const struct port_auxiliary *std_aux(void);
 
 /* interface */

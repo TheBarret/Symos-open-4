@@ -23,6 +23,8 @@
 #include <core/version.h>
 #include <core/services/cronjob.h>
 #include <core/services/logger.h>
+#include <core/services/comp.h>
+#include <core/services/display.h>
 
 
 /* codebase: 0.4.0 */
@@ -104,38 +106,10 @@ int    bus_register(const struct bus_device *dev) {
     bus_used++;
     log_write("bus.h: bus_register(class=%u,version=%u,registrant=%s) success\n",
               (unsigned)dev->class, (unsigned)dev->version, dev->name);
-    // too noisy
     //klog("  •─[bus:%u:%s] registrant success\n", (unsigned)dev->class, dev->name);
     return 0;
 }
 
-
-/* bus helpers */
-
-const char *bus_class_name(enum bus_class c) {
-    switch (c) {
-        case BUS_CLASS_OUTPUT:    return "OUTPUT";
-        case BUS_CLASS_INPUT:     return "INPUT";
-        case BUS_CLASS_TIMER:     return "TIMER";
-        case BUS_CLASS_CLOCK:     return "CLOCK";
-        case BUS_CLASS_STORAGE:   return "STORAGE";
-        case BUS_CLASS_AUXILIARY: return "AUXILIARY";
-        default:                  return "?";
-    }
-}
-
-const char *ops_name_of(const struct bus_device *d) {
-    if (!d || !d->ops) return NULL;
-    switch (d->class) {
-        case BUS_CLASS_OUTPUT:    return ((const struct port_output *)d->ops)->name;
-        case BUS_CLASS_INPUT:     return ((const struct port_input *)d->ops)->name;
-        case BUS_CLASS_TIMER:     return ((const struct port_timer *)d->ops)->name;
-        case BUS_CLASS_CLOCK:     return ((const struct port_clock *)d->ops)->name;
-        case BUS_CLASS_STORAGE:   return ((const struct port_storage *)d->ops)->name;
-        case BUS_CLASS_AUXILIARY: return ((const struct port_auxiliary *)d->ops)->name;
-        default:                  return NULL;
-    }
-}
 
 /* ops structs
  *
@@ -168,11 +142,18 @@ const struct port_storage *std_storage(void) {
     const struct bus_device *d = bus_find_class(BUS_CLASS_STORAGE, 0);
     return (d != NULL) ? (const struct port_storage *)d->ops : NULL;
 }
+/* ops: composite device */
+const struct port_comp *std_graphics(void) {
+    const struct bus_device *d = bus_find_class(BUS_CLASS_COMP, 0);
+    return (d != NULL) ? (const struct port_comp *)d->ops : NULL;
+}
 /* ops: aux device */
 const struct port_auxiliary *std_aux(void) {
     const struct bus_device *d = bus_find_class(BUS_CLASS_AUXILIARY, 0);
     return (d != NULL) ? (const struct port_auxiliary *)d->ops : NULL;
 }
+
+
 
 /* bus structures */
 
@@ -231,6 +212,10 @@ static const struct port_storage vfs_ops = {
     .readdir = vfs_readdir,
 };
 
+static const struct port_comp comp_ops = {
+    .name            = "graphics",
+};
+
 static const struct port_auxiliary aux_ops = {
     .name       = "auxiliary",
     .next16     = rnd16_next,
@@ -249,6 +234,37 @@ static const struct port_auxiliary aux_ops = {
     .string_ncpy    = strncpy,
     .string_chr     = strchr,
 };
+
+
+/* bus helpers */
+
+const char *bus_class_name(enum bus_class c) {
+    switch (c) {
+        case BUS_CLASS_OUTPUT:    return "OUTPUT";
+        case BUS_CLASS_INPUT:     return "INPUT";
+        case BUS_CLASS_TIMER:     return "TIMER";
+        case BUS_CLASS_CLOCK:     return "CLOCK";
+        case BUS_CLASS_STORAGE:   return "STORAGE";
+        case BUS_CLASS_COMP:      return "GRAPHICS";
+        case BUS_CLASS_AUXILIARY: return "AUXILIARY";
+        default:                  return "?";
+    }
+}
+
+const char *ops_name_of(const struct bus_device *d) {
+    if (!d || !d->ops) return NULL;
+    switch (d->class) {
+        case BUS_CLASS_OUTPUT:    return ((const struct port_output *)d->ops)->name;
+        case BUS_CLASS_INPUT:     return ((const struct port_input *)d->ops)->name;
+        case BUS_CLASS_TIMER:     return ((const struct port_timer *)d->ops)->name;
+        case BUS_CLASS_CLOCK:     return ((const struct port_clock *)d->ops)->name;
+        case BUS_CLASS_STORAGE:   return ((const struct port_storage *)d->ops)->name;
+        case BUS_CLASS_COMP:      return ((const struct port_comp *)d->ops)->name;
+        case BUS_CLASS_AUXILIARY: return ((const struct port_auxiliary *)d->ops)->name;
+        default:                  return NULL;
+    }
+}
+
 
 static bool bus_attach(void) {
     /* console */
@@ -296,6 +312,15 @@ static bool bus_attach(void) {
         .ops     = &vfs_ops,
     };
     if (bus_register(&devramfs) != 0) { return false; }
+    /* display muxer */
+    struct bus_device devdisplay = {
+        .name    = "graphics",
+        .class   = BUS_CLASS_COMP,
+        .version = BUS_ABI_VERSION,
+        .tag     = seed_pop(SEED_TAG_RND64),
+        .ops     = &comp_ops,
+    };
+    if (bus_register(&devdisplay) != 0) { return false; }
     /* aux */
     struct bus_device devaux = {
         .name    = "auxiliary",

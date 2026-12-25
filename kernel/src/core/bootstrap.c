@@ -222,7 +222,6 @@ static void print_bootstrap_info(void) {
 
 }
 
-
 /* libraries, capability initializers */
 
 static bool load_libraries(void) {
@@ -246,13 +245,24 @@ static bool load_libraries(void) {
     return true;
 }
 
-static bool load_network(void) {
-    bool g_net_ready = net_init();
-    bool g_net_tested = net_selftest();
-
-    g_net_seen = (g_net_ready && g_net_tested);
-
-    return g_net_seen;
+static bool load_pci_peripherals(void) {
+    if (SYM_USE_PCI) {
+        log_write("bootstrap.h: pci_discover() launching...\n");
+        if (pci_discover()) {
+            pci_catalog_build();
+            pci_catalog_report();
+            if (SYM_USE_NETWORK) {
+                bool g_net_ready = net_init();
+                bool g_net_tested = net_selftest();
+                if (!(g_net_ready && g_net_tested)) {
+                    log_write("bootstrap.h: network not ready (init=%s, selftest=%s)\n",
+                    g_net_ready ? "ok" : "failed", g_net_tested ? "ok" : "failed");
+                }
+            }
+        }
+        mmio_report();
+    }
+    return true;
 }
 
 /* interface */
@@ -290,17 +300,8 @@ bool bootstrap(void) {
     if (!load_libraries()) { log_write("bootstrap.h: load_libraries() failed\n"); }
 
     /* pci layer */
-    if (SYM_USE_PCI) {
-        log_write("bootstrap.h: pci_discover() launching...\n");
-        if (pci_discover()) {
-            pci_catalog_build();
-            pci_catalog_report();
-            /* start PCI driver load */
-            if (SYM_USE_NETWORK) { if (!load_network()) { log_write("bootstrap.h: load_network() failed\n"); } }
-            /* end of PCI drivers */
-        }
-        mmio_report();
-    }
+    load_pci_peripherals();
+
     /* bus layer */
     log_write("bootstrap.h: bus_init() launching...\n");
     bus_init();
@@ -310,7 +311,6 @@ bool bootstrap(void) {
     ext_init_all();
     cmd_selfcheck();
     klog_info("Loading complete, ext=%zu, commands=%zu\n", ext_count(), cmd_count());
-
 
     /* validate */
     if (!bootstrap_primed()) {
