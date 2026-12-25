@@ -5,6 +5,25 @@ Symos-open is a small, bootable x86-64 hobby kernel for experimenting with opera
 
 The project is primarily a learning and experimentation platform for low-level C and assembly code. It does not aim to replace a general-purpose operating system.
 
+### Features
+
+- **Boot and architecture:**
+  Boots through Limine in BIOS or UEFI mode, with GDT, 256-vector IDT, PIC, LAPIC platform support, CPU/CPUID/TSC detection, and a panic/crash reporter.
+- **Memory:**
+  Limine memory-map parsing, physical memory manager, virtual memory manager, HHDM-based physical-address access, and a custom heap.
+- **Devices:**
+  `PS/2` keyboard and mouse, PIT timer, CMOS RTC, PCI enumeration, serial console, and framebuffer control using a muxer.
+- **Kernel services:**
+  Interrupt handling, kernel logging, formatted output, a cooperative task/loop scheduler, shell command dispatch, and extension initialization by priority.
+- **Ramfs:**
+  In-memory VFS with directories, files, handles, append/truncate behavior, seeking, unlinking, path normalization, and shell commands such as ls, cd, cat, catn, and rm.
+- **Networking:**
+  PCI discovery and Intel E1000e driver support, Ethernet/ARP (*not finished yet*).
+- **Interactive shell:**
+  A terminal with command lookup, typed arguments, usage reporting, command help and system diagnostics.
+- **Composite renderer:** A 2D composition render library.
+- **Display Muxer:** A display management acting as memory muxer between discrete graphical `comp_surface` buffers projecting on the Limine frame buffer.
+
 ---
 
 <img width="411" height="270" alt="splash" src="https://github.com/user-attachments/assets/a382576c-f0c1-4254-bd39-26a3fdd3b308" />
