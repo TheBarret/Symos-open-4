@@ -12,6 +12,7 @@
 /* general settings */
 #define SYM_USE_PCI         true    /* use PCI probe */
 #define SYM_USE_CRON        true    /* use cron deamon (requires CMOS) */
+#define SYM_USE_NETWORK     false   /* use ipv4/icmp */
 
 /* debugging */
 #define SYM_SHOW_BOOTLOG    true    /* verbosity, echo bootlog */
@@ -198,6 +199,8 @@ enum ext_prio {
 #define NET_FRAME_MAX       2048u                   /* hard cap */
 #define NET_FLUSH_PERIOD    10u                     /* flush period in ms */
 #define NET_FLUSH_BUDGET    8
+#define NET_RX_MAX_HANDLERS 8u
+#define NET_DROP_LOG_LIMIT  8u
 #define NET_SELFTEST_RETRIES  200
 #define NET_SELFTEST_SLEEP_MS 10
 
@@ -219,6 +222,9 @@ enum ext_prio {
 #define ARP_ENTRY_TTL_MS    60000u      /*  TTL in milliseconds */
 #define ARP_OP_REQUEST      1          /* ARP header on the wire (big-endian), 28 bytes. */
 #define ARP_OP_REPLY        2           /* ARP header on the wire (big-endian), 28 bytes. */
+#define ARP_ETH_HDR_LEN     14u
+#define ARP_IPV4_HDR_LEN    28u
+#define ARP_FRAME_MIN_LEN   60u
 
 /* Seeds & Random
  * Ref: src/lib/seed.h, src/lib/random.h

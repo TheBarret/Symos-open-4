@@ -78,33 +78,12 @@ bool machine_has_network(void) { return g_net_seen; }
 
 
 
-/* Primary kernel tasks, period & budget schemes:
- *
- * Approximated deltas at 1000 Hz:
- * 16 ticks    : 0.625 Hz (every 1.6 seconds)
- * 33 ticks    : 0.30 Hz  (every 3.3 seconds)
- * 50 ticks    : 0.20 Hz  (every 5.0 seconds)
- * 100 ticks   : 0.10 Hz  (every 10.0 seconds)
- * 450 ticks   : 0.022 Hz (every 45.0 seconds)
+/* Primary kernel tasks
  *
  * Task(ctx, budget) contract:
  *   - Do at most `budget` units of work, in thread context, never block;
  *   - Return units consumed; < budget means drained (task goes to sleep),
  *   - A slow (>= budget) task means cut off (task stays ready).
- *
- * Recommended:
- * • Timers (10 -> 1 or 5 ticks):
- *   If this drains a timer queue or updates system time,
- *   running it every 1 ms (1000 Hz) or 5 ms (200 Hz) prevents timer drift and missed deadlines.
- *   Because draining a queue is usually fast, lower the budget to 64–128 cycles so it doesn't block input.
- * • Mouse (20 -> 8 or 16 ticks):
- *   Standard USB/PS2 mouse polling runs at 125 Hz (8 ms),
- *   or 62.5 Hz (16 ms)—matching the 60 FPS frame interval from your first table.
- *   Dropping from 20 to 8 or 16 makes cursor movement noticeably smoother. Keep the budget moderate (128–256 cycles).
- * • Shell (30 -> 33 or 50 ticks):
- *   Humans rarely notice a 30 ms vs. 50 ms delay when typing in a terminal.
- *   Moving the shell to 33 ticks (~30 Hz) or 50 ticks (20 Hz) frees up CPU headroom for the mouse and timers.
- *   Keep its budget high (256–512 cycles) since parsing commands or printing text takes more work.
  *
  */
 
@@ -156,9 +135,9 @@ static uint32_t run_mouse(void *ctx, uint32_t budget) {
 
 /* hardcoded essential tasks for the kernel to operate properly */
 static struct task g_tasks_table[] = {
-    { .name = "Timers",   .run = run_drain,   .budget = 128, .period = 5  }, // 200 Hz (5 ms)
-    { .name = "Mouse",    .run = run_mouse,   .budget = 256, .period = 8  }, // 125 Hz (8 ms)
-    { .name = "Display",  .run = run_display, .budget = 512, .period = 33 }};  // ~30 Hz (33 ms)
+    { .name = "Timers",   .run = run_drain,   .budget = 128, .period = 5  },
+    { .name = "Mouse",    .run = run_mouse,   .budget = 256, .period = 8  },
+    { .name = "Display",  .run = run_display, .budget = 512, .period = 16 }};
 
 /* Peripherals: framebuffer, keyboard (required) and mouse (optional) */
 static bool load_peripherals(void) {
@@ -210,7 +189,8 @@ static bool load_peripherals(void) {
     log_write("bootstrap.h: re-arming %lu tasks..\n", (unsigned long)g_tasks_total);
     for (size_t i = 0; i < g_tasks_total; i++) {
         if (!loop_add(&g_tasks_table[i])) {
-            klog_warning("bootstrap.h: loop_add(%s) failed\n", g_tasks_table[i].name);
+            klog_error("bootstrap.h: loop_add(%s) failed\n", g_tasks_table[i].name);
+            log_write("bootstrap.h: loop_add(%s) failed\n", g_tasks_table[i].name);
             return false;
         }
     }
@@ -315,7 +295,9 @@ bool bootstrap(void) {
         if (pci_discover()) {
             pci_catalog_build();
             pci_catalog_report();
-            if (!load_network()) { log_write("bootstrap.h: load_network() failed\n"); }
+            /* start PCI driver load */
+            if (SYM_USE_NETWORK) { if (!load_network()) { log_write("bootstrap.h: load_network() failed\n"); } }
+            /* end of PCI drivers */
         }
         mmio_report();
     }
