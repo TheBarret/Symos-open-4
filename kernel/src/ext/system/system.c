@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <lib/string.h>
+#include <lib/measure.h>
 #include <core/version.h>
 #include <core/arch/cpu.h>
 #include <core/arch/isr.h>
@@ -29,13 +30,9 @@ static int cmd_gettime_fn(const struct cmd_args *a) {
     rtc_time_t dt;
     uint64_t dt_unit = rtc_get_unixtime();
     rtc_gettime(&dt);
-    kprintf("Currently: %u:%u:%u • %u.%u.%u • %llu\n",
-           (unsigned)dt.hour,
-           (unsigned)dt.minute,
-           (unsigned)dt.second,
-           (unsigned)dt.day,
-           (unsigned)dt.month,
-           (unsigned)dt.year,
+    kprintf("Current time and date: %u:%u:%u • %u.%u.%u (unix epoch=%llu)\n",
+           (unsigned)dt.hour, (unsigned)dt.minute, (unsigned)dt.second,
+           (unsigned)dt.day, (unsigned)dt.month,(unsigned)dt.year,
            (unsigned long long)dt_unit);
     return CMD_OK;
 }
@@ -44,9 +41,22 @@ static int cmd_gettime_fn(const struct cmd_args *a) {
 
 static int cmd_version_fn(const struct cmd_args *a) {
     (void)a;
-    kprintf("%s %s-%s\n",SYM_BOOTNAME, SYM_VERSION, SYM_VERSION_INFO);
+    kprintf("Current version: %s %s-%s\n",SYM_BOOTNAME, SYM_VERSION, SYM_VERSION_INFO);
     return CMD_OK;
 }
+
+/*  uptime */
+
+static int cmd_uptime(const struct cmd_args *a) {
+    (void)a;
+    uint64_t ms = uptime_ms();
+    char tmp_dur[48];
+    duration_format_ms(tmp_dur, sizeof tmp_dur, ms, NULL);
+    kprintf("Current uptime: %s • (%llu ms) • %llu ticks • %uHz\n",
+            tmp_dur, U(ms), U(timer_ticks()), timer_hz());
+    return 0;
+}
+
 
 /*  clear  */
 
@@ -71,15 +81,6 @@ static int cmd_reboot_fn(const struct cmd_args *a) {
     return CMD_OK;      /* not reached */
 }
 
-/*  uptime */
-
-static int cmd_uptime(const struct cmd_args *a) {
-    (void)a;
-    uint64_t ms = uptime_ms();
-    kprintf("uptime %llu.%03llu seconds (%llu ms) %llu ticks @ %uHz\n",
-            U(ms / 1000), U(ms % 1000), U(ms), U(timer_ticks()), timer_hz());
-    return 0;
-}
 
 /* help */
 static int cmd_help(const struct cmd_args *a) {
