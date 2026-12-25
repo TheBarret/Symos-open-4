@@ -11,6 +11,9 @@
 #include <core/services/package.h>
 #include <core/services/cronjob.h>
 
+#include <core/network/net.h>
+#include <core/network/e1000e.h>
+
 #include <ext/tools/memtest.h>
 #include <ext/tools/vheap.h>
 
@@ -37,6 +40,9 @@ SYM_COMMAND(lapic, "", "Display LAPIC status", cmd_lapic_fn);
 /* cronjob.h */
 SYM_COMMAND(cron, "", "Display cronjob status", cmd_cron_info_fn);
 
+/* net.h */
+SYM_COMMAND(net, "", "Display network status", cmd_net_info_fn);
+//SYM_COMMAND(nett, "", "Perform network selftest", net_selftest);
 
 /* extension greeter */
 static int tools_ext_init(void) { return 0; }
