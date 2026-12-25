@@ -416,6 +416,126 @@ done:
     return pos;
 }
 
+/* duration (milliseconds) */
+
+/* Renders e.g.
+ *   0            -> "0s"
+ *   999          -> "999ms"
+ *   1500         -> "1s 500ms"      (or "1.5s" with decimals>0)
+ *   90000        -> "1m 30s"
+ *   3661000      -> "1h 1m 1s"
+ *   90061000     -> "1d 1h 1m 1s"
+ *
+ * Rules:
+ *   - Only the two most-significant non-zero fields are emitted, so the
+ *     output stays short: "1d 1h", "1h 1m", "1m 30s", "1s 500ms".
+ *   - Sub-second values render in ms (no fractional seconds) unless
+ *     fmt->decimals > 0, in which case we emit "<n>.<d>s".
+ *   - Zero-padding between fields only applies to the trailing field when
+ *     it is numerically smaller than its unit would suggest? No -- we keep
+ *     it plain ("1m 5s", not "1m 05s") because this is prose, not a clock.
+ */
+size_t duration_format_ms(char *buf, size_t cap, uint64_t ms,
+                          const msr_fmt_t *fmt_in)
+{
+    msr_fmt_t fmt = (fmt_in != NULL) ? *fmt_in : msr_fmt_default;
+    if (fmt.decimals > 3) fmt.decimals = 3;
+
+    size_t pos = 0;
+
+    /* Sub-second: either "<n>ms" or "<n>.<d>s" when decimals requested. */
+    if (ms < 1000ULL) {
+        if (fmt.decimals > 0 && ms != 0) {
+            uint64_t d = (ms * pow10_u8(fmt.decimals) + 500ULL) / 1000ULL;
+            uint64_t p = pow10_u8(fmt.decimals);
+            if (d >= p) { d -= p; buf_putc(buf, cap, &pos, '1'); }
+            else        { buf_putc(buf, cap, &pos, '0'); }
+            buf_putc(buf, cap, &pos, '.');
+            buf_put_frac(buf, cap, &pos, d, fmt.decimals);
+            buf_putc(buf, cap, &pos, 's');
+        } else {
+            buf_put_u64(buf, cap, &pos, ms);
+            buf_puts(buf, cap, &pos, "ms");
+        }
+        goto done;
+    }
+
+    uint64_t s   = ms / 1000ULL;
+    uint64_t rem = ms % 1000ULL;
+
+    uint64_t d = s / 86400ULL; s %= 86400ULL;
+    uint64_t h = s / 3600ULL;  s %= 3600ULL;
+    uint64_t m = s / 60ULL;    s %= 60ULL;
+
+    /* Build the field list, then emit the first two non-zero ones. */
+    struct { uint64_t v; const char *u; } fields[4];
+    size_t n = 0;
+
+    if (d) fields[n++] = (typeof(fields[0])){ d, "d" };
+    if (h) fields[n++] = (typeof(fields[0])){ h, "h" };
+    if (m) fields[n++] = (typeof(fields[0])){ m, "m" };
+    if (s) fields[n++] = (typeof(fields[0])){ s, "s" };
+
+    /* If seconds is the last whole unit and we have sub-second remainder,
+     * attach it to the seconds field as "<n>.<d>s" when decimals > 0. */
+    if (s == 0 && rem != 0) {
+        /* Nothing in seconds, but there's a sub-second remainder. Only
+         * surface it if it's the most-significant nonzero thing or if
+         * the caller asked for it. We emit it only when nothing above. */
+        if (n == 0) {
+            buf_put_u64(buf, cap, &pos, rem);
+            buf_puts(buf, cap, &pos, "ms");
+            goto done;
+        }
+    }
+
+    /* Show at most the two most-significant fields. */
+    size_t show = (n > 2) ? 2 : n;
+    for (size_t i = 0; i < show; i++) {
+        if (i > 0) buf_putc(buf, cap, &pos, ' ');
+        buf_put_u64(buf, cap, &pos, fields[i].v);
+        buf_puts(buf, cap, &pos, fields[i].u);
+    }
+
+    /* Attach sub-second remainder to the seconds field if seconds was shown
+     * and decimals requested. */
+    if (show > 0 && fields[show - 1].u[0] == 's' &&
+        rem != 0 && fmt.decimals > 0) {
+        /* We already emitted "Ns"; rewrite the trailing part with a decimal.
+         * Simplest: recompute. */
+        uint64_t d2 = (rem * pow10_u8(fmt.decimals) + 500ULL) / 1000ULL;
+        uint64_t p  = pow10_u8(fmt.decimals);
+        if (d2 >= p) { d2 -= p; fields[show - 1].v += 1; }
+        /* Truncate pos back to before the "s" unit. */
+        pos -= 1; /* remove 's' */
+        buf_putc(buf, cap, &pos, '.');
+        buf_put_frac(buf, cap, &pos, d2, fmt.decimals);
+        buf_putc(buf, cap, &pos, 's');
+    }
+
+done:
+    if (cap > 0) {
+        size_t end = (pos < cap) ? pos : (cap - 1);
+        buf[end] = '\0';
+    }
+    return pos;
+}
+
+size_t duration_format_ms_i64(char *buf, size_t cap, int64_t ms,
+                              const msr_fmt_t *fmt)
+{
+    if (ms >= 0) return duration_format_ms(buf, cap, (uint64_t)ms, fmt);
+    size_t pos = 0;
+    buf_putc(buf, cap, &pos, '-');
+    uint64_t mag = (ms == INT64_MIN)
+        ? ((uint64_t)INT64_MAX + 1ULL)
+        : (uint64_t)(-ms);
+    size_t rem_cap = (cap > pos) ? (cap - pos) : 0;
+    size_t written = duration_format_ms(
+        (cap > pos) ? (buf + pos) : NULL, rem_cap, mag, fmt);
+    return pos + written;
+}
+
 /* others discrete helpers */
 
 void format_u64_compact(char *buf, size_t cap, uint64_t val) {

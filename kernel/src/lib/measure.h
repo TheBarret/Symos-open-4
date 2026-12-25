@@ -56,6 +56,10 @@ size_t hz_format(char *buf, size_t cap, uint64_t hz, const msr_fmt_t *fmt);
  * Exact units up to 1s; fractional only at the boundary (one decimal max). */
 size_t ns_format(char *buf, size_t cap, uint64_t ns, const msr_fmt_t *fmt);
 
+/* duration: decompose a millisecond count into d/h/m/s (and ms if < 1s) */
+size_t duration_format_ms(char *buf, size_t cap, uint64_t ms, const msr_fmt_t *fmt);
+size_t duration_format_ms_i64(char *buf, size_t cap, int64_t ms, const msr_fmt_t *fmt);
+
 /* others */
 void format_u64_compact(char *buf, size_t cap, uint64_t val);
 #endif /* LIB_MEASURE_H */
