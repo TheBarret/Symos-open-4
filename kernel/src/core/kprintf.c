@@ -6,6 +6,7 @@
 #include <lib/string.h>
 #include <core/dev/console.h>
 #include <core/kprintf.h>
+#include <core/version.h>
 
 /* codebase: 0.4.0 */
 
@@ -245,21 +246,20 @@ void kvformat(kemit_fn emit, void *ctx, const char *fmt, va_list ap) {
 }
 
 /*   sink 1: the consoles (buffered, flushed in chunks)   */
-
-struct con_sink {
-    char buf[128];
-    size_t len;
+struct kprintf_sink {
+    char    buf[KPRINTF_BUFFER_SIZE];
+    size_t  len;
 };
 
-static void con_flush(struct con_sink *s) {
-    if (s->len) {
-        console_write(s->buf, s->len);
-        s->len = 0;
+static void con_flush(struct kprintf_sink *sink) {
+    if (sink->len) {
+        console_write(sink->buf, sink->len);
+        sink->len = 0;
     }
 }
 
 static void con_emit(void *ctx, char c) {
-    struct con_sink *s = ctx;
+    struct kprintf_sink *s = ctx;
     if (s->len >= sizeof(s->buf)) {
         con_flush(s);
     }
@@ -267,7 +267,7 @@ static void con_emit(void *ctx, char c) {
 }
 
 void kvprintf(const char *fmt, va_list ap) {
-    struct con_sink s = { .len = 0 };
+    struct kprintf_sink s = { .len = 0 };
     kvformat(con_emit, &s, fmt, ap);
     con_flush(&s);
 }
