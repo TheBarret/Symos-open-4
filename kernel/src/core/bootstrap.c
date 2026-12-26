@@ -5,7 +5,6 @@
 #include <lib/seed.h>
 #include <lib/random.h>
 #include <lib/string.h>
-#include <lib/measure.h>
 #include <lib/math.h>
 
 #include <core/version.h>
@@ -20,11 +19,8 @@
 #include <core/dev/rtc.h>
 #include <core/dev/catalog.h>
 
-#include <core/network/arp.h>
-
 #include <core/kprintf.h>
 #include <core/klog.h>
-#include <core/panic.h>
 #include <core/shell.h>
 #include <core/ext.h>
 #include <core/cmd.h>
@@ -45,24 +41,19 @@
  *
  * kmain
  *   ├─ Stage 1: boot_protocol_ok
- *   |                ↳ klog → serial → gdt → idt → pmm → vmm → heap → [pic → timer → cpu_sti → vfs → rtc]
- *   ├─ Stage 2: machine_bootstrap (this codebase)
- *   │           ├─ log_open(kernel.log)
- *   │           ├─ load_peripherals()
- *   |           ├─ display_init()
- *   │           ├─ load_terminal() → display_register(0)
- *   │           ├─ load_libraries() → enable_cpu_feature() → seed_init() → random_init()
- *   │           ├─ pci_discover() → catalog_build()
- *   │           ├─ load_bus() → bus_init()
- *   │           ├─ ext_init_all()
- *   │           └─ cmd_selfcheck()
- *   └─ Stage 3: machine_welcome → machine_can_run → loop_run(cpu_sti_hlt)
- *
+ *   │           └─ klog → serial → gdt → idt → pmm → vmm → heap → pic → timer → cpu_sti → vfs → rtc
+ *   ├─ Stage 2: bootstrap (this codebase), false means PANIC in kmain
+ *   │           ├─ log_open(kernel.log) → print_bootstrap_info()
+ *   │           ├─ load_peripherals()  display, terminal, keyboard, mouse, tasks (fatal)
+ *   │           ├─ load_libraries()    sse, seed, random, cron
+ *   │           ├─ load_pci()          pci, catalog, network, mmio
+ *   │           ├─ bus_init() → ext_init_all() → cmd_selfcheck()
+ *   │           └─ shell_init() → welcome
+ *   └─ Stage 3: loop_run(cpu_sti_hlt)
  */
 
 /* codebase: 0.4.0 */
 
-/* shortcuts */
 static bool g_bootstrap_lock = false;
 static bool g_dmuxer_seen = false;
 static bool g_kbd_seen = false;
@@ -76,15 +67,13 @@ bool machine_has_fb(void) { return g_fb_seen; }
 bool machine_has_display(void) { return g_dmuxer_seen; }
 bool machine_has_network(void) { return g_net_seen; }
 
-
-
+/* ********************************************************************** */
 /* Primary kernel tasks
  *
  * Task(ctx, budget) contract:
  *   - Do at most `budget` units of work, in thread context, never block;
  *   - Return units consumed; < budget means drained (task goes to sleep),
  *   - A slow (>= budget) task means cut off (task stays ready).
- *
  */
 
 static uint32_t run_drain(void *ctx, uint32_t budget) {
@@ -96,12 +85,12 @@ static uint32_t run_drain(void *ctx, uint32_t budget) {
 
 static uint32_t run_display(void *ctx, uint32_t budget) {
     (void)ctx;
-    char c              = 0;
-    uint32_t processed  = 0;
-    enum kbd_event      ev;
-    /* forward if budget allows, and a keystroke is pressed */
+    char c = 0;
+    uint32_t processed = 0;
+    enum kbd_event ev;
+
     while (processed < budget && (ev = kbd_poll(&c)) != KBD_NONE) {
-        display_key(KBD_CHAR, c);
+        display_key(ev, c);     /* pass the real event type through */
         processed++;
     }
     return processed;
@@ -129,79 +118,28 @@ static uint32_t run_mouse(void *ctx, uint32_t budget) {
         processed++;
     }
 
-    if (moved) { display_pointer_move(m->x, m->y); }
+    if (moved) display_pointer_move(m->x, m->y);
     return processed;
 }
 
 /* hardcoded essential tasks for the kernel to operate properly */
 static struct task g_tasks_table[] = {
-    { .name = "Timers",   .run = run_drain,   .budget = 128, .period = 5  },
-    { .name = "Mouse",    .run = run_mouse,   .budget = 256, .period = 8  },
-    { .name = "Display",  .run = run_display, .budget = 512, .period = 16 }};
+    { .name = "Timers",  .run = run_drain,   .budget = 128, .period = 5  },
+    { .name = "Mouse",   .run = run_mouse,   .budget = 256, .period = 8  },
+    { .name = "Display", .run = run_display, .budget = 512, .period = 16 }
+};
 
-/* Peripherals: framebuffer, keyboard (required) and mouse (optional) */
-static bool load_peripherals(void) {
-    log_write("bootstrap.h: load_peripherals() starting...\n");
+/* cron example every-minute */
+static void cron_minute_clock(void *ctx) { (void)ctx; }
+struct cronjob_entry cron_m_clock = {
+    .minute   = UINT64_MAX,  .hour     = UINT32_MAX, .dom = UINT32_MAX,
+    .month    = UINT16_MAX,  .dow      = UINT8_MAX,
+    .dom_star = true,        .dow_star = true,
+    .action   = cron_minute_clock,
+};
 
-    /* display muxer owns the framebuffer; must come before any channel */
-    g_dmuxer_seen = display_init();
-    if (!g_dmuxer_seen) {
-        klog_error("no usable framebuffer, halting...\n");
-        cpu_halt_forever();
-        return false;
-    }
-    log_write("bootstrap.h: display muxer is enabled\n");
-
-    /* terminal, registers as DISPLAY_CONSOLE (id 0), owns text rendering */
-    g_fb_seen = term_init();
-    if (!g_fb_seen) {
-        klog_error("no terminal detected, halting...\n");
-        cpu_halt_forever();
-        return false;
-    } else {
-        log_write("bootstrap.h: terminal is enabled\n");
-    }
-
-    /* keyboard, required */
-    if (!g_kbd_seen) g_kbd_seen = kbd_init();
-    if (!g_kbd_seen) {
-        klog_error("no PS/2 keyboard detected, halting...\n");
-        cpu_halt_forever();
-        return false;
-    } else {
-        log_write("bootstrap.h: PS/2 keyboard is enabled\n");
-    }
-
-    /* mouse, optional, detect only; task registration is deferred */
-    if (!g_mouse_seen) g_mouse_seen = mouse_init();
-    if (!g_mouse_seen) {
-        klog_warning("no PS/2 mouse detected, skipping...\n");
-        log_write("bootstrap.h: no PS/2 mouse detected\n");
-    } else {
-        mouse_state_t *m = mouse_state();
-        const struct limine_framebuffer *fb = display_fb();
-        m->x = (int32_t)(fb->width  / 2);
-        m->y = (int32_t)(fb->height / 2);
-    }
-
-    /* prime tasks */
-    uint64_t g_tasks_total = sizeof g_tasks_table / sizeof g_tasks_table[0];
-    log_write("bootstrap.h: re-arming %lu tasks..\n", (unsigned long)g_tasks_total);
-    for (size_t i = 0; i < g_tasks_total; i++) {
-        if (!loop_add(&g_tasks_table[i])) {
-            klog_error("bootstrap.h: loop_add(%s) failed\n", g_tasks_table[i].name);
-            log_write("bootstrap.h: loop_add(%s) failed\n", g_tasks_table[i].name);
-            return false;
-        }
-    }
-    return true;
-}
-
-/* returns true if everything is ready to be primed */
-static bool bootstrap_primed(void) { return (g_kbd_seen && g_fb_seen); }
-
-
-/* CPU info */
+/* ********************************************************************** */
+/* stages */
 
 static void print_bootstrap_info(void) {
     const struct cpu_info *cpu = cpu_probe();
@@ -213,58 +151,102 @@ static void print_bootstrap_info(void) {
     log_write("virtualised      : %s\n", cpu_is_virtualised() ? "true" : "false");
     log_write("TSC              : %luHz (%s)\n", (unsigned long)tsc_hz, cpu_tsc_source_name());
     log_write("-----------------------------------------------------------\n");
-    log_write("MAX LOG BUFFER   = %u\n", (unsigned)CONSOLE_LOG_SIZE);
-    log_write("MAX TASKS        = %u\n", (unsigned)LOOP_MAX_TASKS);
-    log_write("MAX PMM          = %u\n", (unsigned)PMM_PAGE_SIZE);
-    log_write("MAX VMM          = %u\n", (unsigned)VMM_PAGE_SIZE);
-    log_write("MAX BUS DEVICES  = %u\n", (unsigned)BUS_MAX_DEVICES);
-    log_write("MAX PCI DEVICES  = %u\n", (unsigned)PCI_MAX_DEVICES);
-
 }
 
-/* libraries, capability initializers */
+/* report to both sinks, always returns false */
+static bool fail(const char *what) {
+    klog_error("bootstrap.h: %s\n", what);
+    log_write("bootstrap.h: %s\n", what);
+    return false;
+}
 
-static bool load_libraries(void) {
-    log_write("bootstrap.h: load_libraries()\n");
-    /* enable SSE only if (makefile) build flags are set */
-    if (CPU_USE_SSE) { cpu_feature_enable(CPU_F_SSE); }
-     /* 64bit seed pool */
-    if (seed_init()) {
-        rnd16_reset();  /* 16bit prng provider */
-        rnd32_reset();  /* 32bit prng provider */
-        rnd16_next();   /* warm up */
-        rnd32_next();   /* warm up */
+/* Peripherals: framebuffer, terminal, keyboard (required) and mouse (optional) */
+static bool load_peripherals(void) {
+    log_write("bootstrap.h: load_peripherals() starting...\n");
+
+    /* display muxer owns the framebuffer; must come before any channel */
+    g_dmuxer_seen = display_init();
+    if (!g_dmuxer_seen) return fail("no usable framebuffer");
+    log_write("bootstrap.h: display muxer is enabled\n");
+
+    /* terminal, registers as DISPLAY_CONSOLE (id 0), owns text rendering */
+    g_fb_seen = term_init();
+    if (!g_fb_seen) return fail("no terminal detected");
+    log_write("bootstrap.h: terminal is enabled\n");
+
+    g_kbd_seen = kbd_init();
+    if (!g_kbd_seen) return fail("no PS/2 keyboard detected");
+    log_write("bootstrap.h: PS/2 keyboard is enabled\n");
+
+    /* mouse, optional */
+    g_mouse_seen = mouse_init();
+    if (g_mouse_seen) {
+        mouse_state_t *m = mouse_state();
+        const struct limine_framebuffer *fb = display_fb();
+        m->x = (int32_t)(fb->width  / 2);
+        m->y = (int32_t)(fb->height / 2);
+    } else {
+        klog_warning("bootstrap.h: no PS/2 mouse detected, skipping...\n");
+        log_write("bootstrap.h: no PS/2 mouse detected\n");
     }
-     /* cronjob service, depends on CMOS */
-    if (SYM_USE_CRON) {
-        if (!cron_init()) {
-            klog_error("bootstrap.h: cron_init() failed\n");
+
+    /* prime tasks */
+    size_t total = sizeof g_tasks_table / sizeof g_tasks_table[0];
+    log_write("bootstrap.h: re-arming %lu tasks..\n", (unsigned long)total);
+    for (size_t i = 0; i < total; i++) {
+        if (!loop_add(&g_tasks_table[i])) {
+            klog_error("bootstrap.h: loop_add(%s) failed\n", g_tasks_table[i].name);
+            log_write("bootstrap.h: loop_add(%s) failed\n", g_tasks_table[i].name);
             return false;
         }
     }
     return true;
 }
 
-static bool load_pci_peripherals(void) {
-    if (SYM_USE_PCI) {
-        log_write("bootstrap.h: pci_discover() launching...\n");
-        if (pci_discover()) {
-            pci_catalog_build();
-            pci_catalog_report();
-            if (SYM_USE_NETWORK) {
-                bool g_net_ready = net_init();
-                bool g_net_tested = net_selftest();
-                if (!(g_net_ready && g_net_tested)) {
-                    log_write("bootstrap.h: network not ready (init=%s, selftest=%s)\n",
-                    g_net_ready ? "ok" : "failed", g_net_tested ? "ok" : "failed");
-                }
-            }
-        }
-        mmio_report();
+/* libraries, capability initializers; nothing here is fatal */
+static void load_libraries(void) {
+    log_write("bootstrap.h: load_libraries()\n");
+    /* enable SSE only if (makefile) build flags are set */
+    if (CPU_USE_SSE) cpu_feature_enable(CPU_F_SSE);
+
+    /* 64bit seed pool */
+    if (seed_init()) {
+        rnd16_reset();  /* 16bit prng provider */
+        rnd32_reset();  /* 32bit prng provider */
+        rnd16_next();   /* warm up */
+        rnd32_next();   /* warm up */
     }
-    return true;
+
+    /* cronjob service, depends on CMOS */
+    if (SYM_USE_CRON) {
+        if (cron_init()) cron_add(&cron_m_clock);
+        else (void)fail("cron_init() failed");
+    }
 }
 
+static void load_network(void) {
+    bool ready  = net_init();
+    bool tested = ready && net_selftest();
+    g_net_seen  = tested;
+    if (!g_net_seen) {
+        log_write("bootstrap.h: network not ready (init=%s, selftest=%s)\n",
+                  ready ? "ok" : "failed",
+                  !ready ? "skipped" : tested ? "ok" : "failed");
+    }
+}
+
+static void load_pci(void) {
+    if (!SYM_USE_PCI) return;
+    log_write("bootstrap.h: pci_discover() launching...\n");
+    if (!pci_discover()) return;
+
+    pci_catalog_build();
+    pci_catalog_report();
+    if (SYM_USE_NETWORK) load_network();
+    mmio_report();
+}
+
+/* ********************************************************************** */
 /* interface */
 
 void machine_reboot(void) {
@@ -296,29 +278,19 @@ bool bootstrap(void) {
     log_open("/kernel.log");
     print_bootstrap_info();
 
-    if (!load_peripherals()) { log_write("bootstrap.h: load_peripherals() failed\n"); }
-    if (!load_libraries()) { log_write("bootstrap.h: load_libraries() failed\n"); }
+    if (!load_peripherals()) return false;
+    load_libraries();
+    load_pci();
 
-    /* pci layer */
-    load_pci_peripherals();
-
-    /* bus layer */
     log_write("bootstrap.h: bus_init() launching...\n");
     bus_init();
 
-    /* extensions */
     log_write("bootstrap.h: ext_init_all() launching...\n");
     ext_init_all();
     cmd_selfcheck();
     klog_info("Loading complete, ext=%zu, commands=%zu\n", ext_count(), cmd_count());
 
-    /* validate */
-    if (!bootstrap_primed()) {
-        klog_error("bootstrap.h: bootstrap_primed() failed\n");
-        cpu_halt_forever();
-    }
-    /* tail */
-    if (!SYM_SHOW_BOOTLOG) { kprintf("\x1b[2J\x1b[H"); }
+    if (!SYM_SHOW_BOOTLOG) kprintf("\x1b[2J\x1b[H");
     shell_init();
     kprintf("Welcome, type 'help' for commands.%s\n", SYM_VERBOSE ? "**[LOG MODE]**" : "");
     return true;
