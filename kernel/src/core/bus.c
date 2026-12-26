@@ -21,6 +21,7 @@
 #include <core/kprintf.h>
 #include <core/klog.h>
 #include <core/version.h>
+#include <core/bootstrap.h>
 #include <core/services/cronjob.h>
 #include <core/services/logger.h>
 #include <core/services/comp.h>
@@ -159,12 +160,13 @@ const struct port_auxiliary *std_aux(void) {
 
 /* ********************************************************************** */
 /* bus.h hot-wires all `/dev` subsystems to an unified standard convention:
- * - output     : *std_output(void);  (console driver, with multiple sinks)
- * - input      : *std_input(void);   (keyboard/mouse driver)
- * - timer      : *std_timer(void);   (pit driver, programmable interrupts)
- * - clock      : *std_clock(void);   (cmos, RTC driver)
- * - storage    : *std_storage(void); (ramfs driver)
- * - auxiliary  : *std_aux(void);     (auxiliary functions, utilities)
+ * - output     : *std_output(void);   (console driver, with multiple sinks)
+ * - input      : *std_input(void);    (keyboard/mouse driver)
+ * - timer      : *std_timer(void);    (pit driver, programmable interrupts)
+ * - clock      : *std_clock(void);    (cmos, RTC driver)
+ * - storage    : *std_storage(void);  (ramfs driver)
+ * - graphics   : *std_graphics(void); (composite driver)
+ * - auxiliary  : *std_aux(void);      (auxiliary functions, utilities)
  */
 
 static const struct port_output output_ops = {
@@ -233,6 +235,11 @@ static const struct port_auxiliary aux_ops = {
     .string_cpy     = strcpy,
     .string_ncpy    = strncpy,
     .string_chr     = strchr,
+    .have_mouse     = machine_has_mouse,
+    .have_kbd       = machine_has_kbd,
+    .have_fb        = machine_has_fb,
+    .have_display   = machine_has_display,
+    .have_network   = machine_has_network
 };
 
 
