@@ -1,6 +1,6 @@
 /* codebase: 0.4.0
  *
- * 0.0.1 : GRUB bootloader, headerless, monolithic kernel (prototype)
+ * 0.0.1 : GRUB bootloader, headerless, monolithic kernel (prototype on Apr 13, 2020)
  * 0.1.0 : ported for Limine bootloader, 64bits, single-threaded with heap, cpu, interrupts, ramfs (alpha versions)
  * 0.2.0 : testing and evolving; core and sub-systems (beta versions)
  * 0.3.0 : testing and evolving; RTC driver, pci probe, network stack, e1000e driver, mmio (experimental version)
