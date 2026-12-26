@@ -8,41 +8,38 @@
 /* codebase: 0.4.0 */
 /* incorrect settings can result in unpredictable behaviors! */
 
-
 /* general settings */
 #define SYM_USE_PCI         true    /* use PCI probe */
-#define SYM_USE_CRON        true    /* use cron deamon (requires CMOS) */
-#define SYM_USE_NETWORK     false    /* use ipv4/icmp */
+#define SYM_USE_CRON        true    /* use cron deamon (requires rts, CMOS) */
+#define SYM_USE_NETWORK     true    /* use ipv4 (icmp only, experimental) */
 
 /* debugging */
 #define SYM_SHOW_BOOTLOG    true    /* verbosity, echo bootlog */
 #define SYM_VERBOSE         false   /* verbosity, kprintf() all log data */
 
-
 /* CPU parameters
  * Ref: src/core/arch/cpu.c, cpu.h
  */
-#define CPU_REBOOT_WAIT     10000000ULL /* reset pulse pause */
-#define CPU_RDSEED_MAX      100    /* cpu_rdseed64(), throttle */
-#define CPU_USE_SSE         false    /* sse if available (see: MAKEFILE) */
-#define CPU_TSC_FALLBACK    2500000000ull /* best effort */
+#define CPU_REBOOT_WAIT     10000000ULL     /* reset pulse pause */
+#define CPU_RDSEED_MAX      100             /* cpu_rdseed64(), throttle */
+#define CPU_USE_SSE         false           /* sse if available (see: MAKEFILE) */
+#define CPU_TSC_FALLBACK    2500000000ull   /* best effort */
 
 /* Cronjob settings
  * Ref: src/core/services/cronjob.h
   */
-#define CRON_MAX  255u   /* max cronjobs */
-
+#define CRON_MAX        255u   /* max cronjobs */
 
 /* Serial settings
  * Ref: src/core/arch/serial.h
  */
-#define COM1 0x3F8
-#define SERIAL_TX_HOLD 100000   // spin-up
+#define COM1            0x3F8
+#define SERIAL_TX_HOLD  100000   /* spin-up */
 
 /* PMM settings
  * Ref: src/core/pmm.h
  */
-#define PMM_PAGE_SIZE 4096
+#define PMM_PAGE_SIZE   4096
 
 /* VMM settings
  * Ref: src/core/vmm.h
@@ -75,37 +72,34 @@
 #define PIT_CMD   0x43
 #define TIMER_MAX_TASKS 16u
 
-
 /* Display Muxer settings
  * Ref: src/core/services/display.c, display.h
  */
-#define DISPLAY_MAX_CHANNELS 8
-#define DISPLAY_CONSOLE      0 /* reserved for console */
-#define DISPLAY_BOOT         1 /* reserved for boot splash */
-
+#define DISPLAY_MAX_CHANNELS 4 /* cap mux channels */
+#define DISPLAY_CONSOLE      0  /* hardcode console */
 
 /* Keyboard settings
  * Ref: src/core/dev/keyboard.c, keyboard.h
  */
-#define KBD_IRQ        1u    /* kbd irq */
-#define KBD_SPIN_LIMIT 5000 /* 5000 - 10k cycles */
-#define KBD_PUBLISH_MS 250u /* 100 - 250 ticks */
+#define KBD_IRQ        1u       /* kbd irq */
+#define KBD_SPIN_LIMIT 5000     /* 5000 - 10k cycles */
+#define KBD_PUBLISH_MS 250u     /* 100 - 250 ticks */
 #define KBD_RING_SIZE  256u
 
 /* Mouse settings
  * Ref: src/core/dev/mouse.c, mouse.h
  */
-#define MOUSE_IRQ       12u    /* mouse irq */
-#define MOUSE_SPIN_LIMIT 5000 /* 5000 - 10k cycles */
+#define MOUSE_IRQ       12u     /* mouse irq */
+#define MOUSE_SPIN_LIMIT 5000   /* 5000 - 10k cycles */
 #define MOUSE_RING_SIZE  64u
 
 /* Console settings
  * Ref: src/core/console.h
  */
 #define CONSOLE_MAX_SUBS  8         /* maximum subscribers */
-#define CONSOLE_LOG_SIZE  16384u   /* default is 16384 bytes, log kept in RAM for late-attaching consoles */
-#define CONSOLE_BG        UINT32_C(0x000a0a0a)
-#define CONSOLE_FG        UINT32_C(0x0033ff66)
+#define CONSOLE_LOG_SIZE  16384u    /* default is 16384 bytes, log kept in RAM for late-attaching consoles */
+#define CONSOLE_BG        UINT32_C(0x000a0a0a)  /* default background color */
+#define CONSOLE_FG        UINT32_C(0x0033ff66)  /* default foreground color */
 
 /* VFS settings
  * Ref: src/core/vfs.h
@@ -116,8 +110,8 @@
 /* Klog settings
  * Ref: src/core/klog.h
  */
-#define SYM_TSC_ENABLED     false  // column ticks (TSC enabled)
-#define SYM_TAG_EMPTY       " "    // column char (TSC disbaled, fallback)
+#define SYM_TSC_ENABLED     false  /* column ticks (TSC enabled) */
+#define SYM_TAG_EMPTY       " "    /* column char (TSC disbaled, fallback) */
 
 /* kernel message types */
 #define SYM_TAG             "\x1b[0;95m[ KERN ]\x1b[0m"     // Bright Magenta
@@ -126,12 +120,16 @@
 #define SYM_TAG_WARNING     "\x1b[1;33;7m[ WARN ]\x1b[0m"   // Amber/Yellow inverted, bold
 #define SYM_TAG_ERROR       "\x1b[1;91;7m[ ERR  ]\x1b[0m"   // Bright Red inverted, bold
 
+/* kprintf formatter settings
+ * Ref: src/core/kprintf.h
+ */
+#define KPRINTF_BUFFER_SIZE 128u    /* flush buffer */
+
 /* Command dispatcher settings
  * Ref: src/core/cmd.h
  */
-#define CMD_TOKEN_MAX 24u    /* longest single parameter, e.g. "[iterations:num]" */
-#define CMD_MAX_ARGS 15      /* most arguments one command can take, SHELL_ARG_MAX = CMD_MAX_ARGS+1  */
-
+#define CMD_TOKEN_MAX   24u    /* longest single parameter, e.g. "[iterations:num]" */
+#define CMD_MAX_ARGS    15     /* most arguments one command can take, SHELL_ARG_MAX = CMD_MAX_ARGS+1  */
 
 /* Shell settings
  * Ref: src/core/shell.h
@@ -144,12 +142,12 @@
  * Extension load priority table
  */
 enum ext_prio {
-    EXT_PRIO_ALWAYS_FIRST   = 5,   // Always first in-line
-    EXT_PRIO_CONSOLE        = 10,  // Output backends
-    EXT_PRIO_DRIVER         = 15,  // Hardware drivers
-    EXT_PRIO_FS             = 20,  // Filesystem
-    EXT_PRIO_SERVICE        = 25,  // Shell applications
-    EXT_PRIO_APPLET         = 30,  // Extension applications
+    EXT_PRIO_ALWAYS_FIRST   = 10,   // Always first in-line
+    EXT_PRIO_CONSOLE        = 15,  // Output backends
+    EXT_PRIO_DRIVER         = 20,  // Hardware drivers
+    EXT_PRIO_FS             = 25,  // Filesystem
+    EXT_PRIO_SERVICE        = 30,  // Shell applications
+    EXT_PRIO_APPLET         = 35,  // Extension applications
 };
 
 /* Thread budget settings
@@ -167,11 +165,10 @@ enum ext_prio {
 #define MMIO_WINDOW_SIZE    (2ull * 1024 * 1024)
 
 /* PCI settings
- * Ref: src/core/dev/pci.h, catalog.h
+ * Ref: src/core/dev/pci, catalog
  */
 #define PCI_ADDR_PORT         0xCF8u
 #define PCI_DATA_PORT         0xCFCu
-
 #define PCI_VENDOR_ID_REG     0x00
 #define PCI_DEVICE_ID_REG     0x02
 #define PCI_COMMAND_REG       0x04
@@ -183,11 +180,13 @@ enum ext_prio {
 #define PCI_CMD_BUS_MASTER    (1u << 2)
 #define PCI_ENABLE_BIT        0x80000000u
 #define PCI_MAX_DEVICES       64
-#define PCI_CMD_IO_EN        (1u << 0) /* PCI_COMMAND register bits (offset 0x04) */
-#define PCI_CMD_MEM_EN       (1u << 1)
-#define PCI_CATALOG_MAX_DEVS 64
-#define PCI_CATALOG_NAME_LEN 48
+#define PCI_CATALOG_MAX_DEVS  64
+#define PCI_CATALOG_NAME_LEN  48
 #define PCI_CATALOG_MAX_BARS  6
+#define PCI_CAP_ID_PM         0x01
+#define PCI_CAP_ID_MSI        0x05
+#define PCI_CAP_ID_PCIE       0x10
+#define PCI_CAP_ID_MSIX       0x11
 
 /* Network settings
  * Ref: src/core/network
@@ -212,19 +211,38 @@ enum ext_prio {
 
 #define E1000_VENDOR        0x8086
 #define E1000_DEVICE        0x10D3
-#define E1000_TX_RING_DESC  32u     /* bump up to 64~ if you see ring underruns, TX/RX must be equal. */
+#define E1000_TX_RING_DESC  32u         /* bump up to 64~ if you see ring underruns, TX/RX must be equal. */
 #define E1000_RX_RING_DESC  32u
 #define E1000_TX_BUF_SIZE   2048u
 #define E1000_RX_BUF_SIZE   2048u
 
 /* ARP */
 #define ARP_CACHE_SIZE      16          /* fixed discrete cache */
-#define ARP_ENTRY_TTL_MS    60000u      /*  TTL in milliseconds */
-#define ARP_OP_REQUEST      1          /* ARP header on the wire (big-endian), 28 bytes. */
+#define ARP_ENTRY_TTL_MS    60000u      /* TTL in milliseconds */
+#define ARP_OP_REQUEST      1           /* ARP header on the wire (big-endian), 28 bytes. */
 #define ARP_OP_REPLY        2           /* ARP header on the wire (big-endian), 28 bytes. */
 #define ARP_ETH_HDR_LEN     14u
 #define ARP_IPV4_HDR_LEN    28u
 #define ARP_FRAME_MIN_LEN   60u
+#define ARP_TX_FAIL_LOG_LIMIT 4u
+
+/* IPV4 */
+#define IPV4_HDR_LEN        20u
+#define IPV4_PROTO_ICMP     1u
+#define IPV4_PROTO_TCP      6u
+#define IPV4_PROTO_UDP      17u
+#define IPV4_MAX_HANDLERS   4u
+#define IPV4_DEFAULT_TTL    255u        /* TTL Signatures:
+                                         * Linux / macOS / FreeBSD	            64
+                                         * Windows (XP/Vista/7/10 and later)	128
+                                         * Solaris / AIX / some BSDs	        255
+                                         * Old Windows 95/98	                32
+                                         */
+
+/* ICMP */
+#define ICMP_TYPE_ECHO_REPLY    0u
+#define ICMP_TYPE_ECHO_REQUEST  8u
+#define ICMP_HDR_LEN            8u
 
 /* Seeds & Random
  * Ref: src/lib/seed.h, src/lib/random.h
