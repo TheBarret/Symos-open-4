@@ -1,18 +1,19 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <lib/string.h>
-#include <lib/column.h>
-#include <core/version.h>
+
 #include <core/dev/rtc.h>
+#include <core/version.h>
 #include <core/kprintf.h>
 #include <core/klog.h>
 #include <core/loop.h>
 #include <core/cmd.h>
 #include <core/ext.h>
+
 #include <core/services/cronjob.h>
 #include <core/services/logger.h>
 
-/* native cronjob servicer */
+/* cronjob servicer */
 /* codebase: 0.4.0 */
 
 static bool cron_is_enabled = false;
@@ -22,7 +23,11 @@ static struct cronjob_entry cron_table[CRON_MAX];
 bool cron_enabled(void) { return cron_is_enabled; }
 
 bool cron_add(const struct cronjob_entry *e) {
-    if (!e || !e->action || cron_count >= CRON_MAX) return false;
+    if (!e || !e->action || cron_count >= CRON_MAX) {
+        klog_warning("conjob.h: cron_add() failed, capacity reached\n");
+        log_write("conjob.h: cron_add() failed, service disabled\n");
+        return false;
+    }
     cron_table[cron_count++] = *e;
     return true;
 }
@@ -33,7 +38,6 @@ static bool cron_matches(const struct cronjob_entry *e, const rtc_time_t *t) {
     bool dom = (e->dom >> t->day) & 1u;
     bool dow = (e->dow >> wday) & 1u;
     bool day = (e->dom_star || e->dow_star) ? (dom && dow) : (dom || dow);
-
     return ((e->minute >> t->minute) & 1u) && ((e->hour >> t->hour) & 1u) &&
            ((e->month >> t->month) & 1u) && day;
 }
@@ -74,48 +78,34 @@ static uint32_t run_cron(void *ctx, uint32_t budget) {
 }
 
 /* loop.h back-end */
-static struct task g_task_cron = { .name = "Cron", .run = run_cron, .budget = 2048, .period = 10000 };
-
-
+static struct task g_task_cron = { .name = "Cronjobs", .run = run_cron, .budget = 256, .period = 1000 };
 
 /* inspection and diagnostics */
-
-static void cron_dow_cell(char *out, size_t cap, const void *row) {
-    format_dow(out, cap, ((const struct cronjob_entry *)row)->dow);
-}
-
-static const table_col cron_cols[] = {
-    COL_INDEX("#"),
-    COL_MASK("MIN",    struct cronjob_entry, minute, 0, 59),
-    COL_MASK("HOUR",   struct cronjob_entry, hour,   0, 23),
-    COL_MASK("DOM",    struct cronjob_entry, dom,    1, 31),
-    COL_MASK("MONTH",  struct cronjob_entry, month,  1, 12),
-    COL_FN  ("DOW",    cron_dow_cell),
-    COL_FLAG("DOM*",   struct cronjob_entry, dom_star),
-    COL_FLAG("DOW*",   struct cronjob_entry, dow_star),
-    COL_HEX ("ACTION", struct cronjob_entry, action),
-};
 
 void cron_display_status(void) {
     rtc_time_t now;
     bool have_rtc = (rtc_gettime(&now) == 0);
-
     kprintf("Cronjob Status\n");
-    kprintf("  Enabled  : %s\n", cron_is_enabled ? "yes" : "no");
-    kprintf("  Entries  : %u / %u\n", (unsigned)cron_count, (unsigned)CRON_MAX);
-    if (have_rtc) {
-        kprintf("  Now      : %04u-%02u-%02u %02u:%02u:%02u  (unix=%lu)\n",
-                now.year, now.month, now.day,
-                now.hour, now.minute, now.second,
-                (unsigned long)rtc_to_unix(&now));
-    } else {
-        kprintf("  Now      : Error reading CMOS\n");
+    kprintf("  State    : %s\n", cron_is_enabled ? "enabled" : "disabled");
+    if (cron_is_enabled) {
+        kprintf("  Entries  : %u / %u\n", (unsigned)cron_count, (unsigned)CRON_MAX);
+        if (have_rtc) {
+            kprintf("  Now      : %04u-%02u-%02u %02u:%02u:%02u, unix epoch %lu\n",
+                    now.year, now.month, now.day,
+                    now.hour, now.minute, now.second,
+                    (unsigned long)rtc_to_unix(&now));
+        /* rtc failed */
+            //size_t total = sizeof cron_table / sizeof cron_table[0];
+            for (size_t i = 0; i < cron_count; i++) {
+                const struct cronjob_entry *e = &cron_table[i];
+                kprintf("  └═[%i] %s\n", (signed)i, e->name);
+            }
+        } else {
+            kprintf("  Now      : Error reading CMOS\n");
+            return;
+        }
     }
-    kprintf("\n");
-
-    TABLE_PRINT(cron_cols, cron_table, cron_count);
 }
-
 
 int cmd_cron_info_fn(const struct cmd_args *a) {
     (void)a;
