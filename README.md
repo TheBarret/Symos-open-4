@@ -36,6 +36,7 @@ The project is primarily a learning and experimentation platform for low-level C
 
 ### 2D Composite Renderer
 
-<img width="411" height="270" alt="composite" src="https://github.com/user-attachments/assets/de7476b9-7338-4764-bfef-b13a4caf0a65" />
-<img width="411" height="270" alt="composite" src="https://github.com/user-attachments/assets/312a11c6-9774-447a-90e8-3288aca2fa42" />
+<img width="411" height="270" alt="image" src="https://github.com/user-attachments/assets/42001d27-46ec-45cb-af3a-47b27bdf403c" />
+<img width="411" height="270" alt="image" src="https://github.com/user-attachments/assets/06e0924d-486f-42b6-8202-332874125212" />
+
 
