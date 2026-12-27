@@ -287,6 +287,7 @@ static enum kbd_event character(char c, char *out) {
     return KBD_CHAR;
 }
 
+/* `make` is always sc & 0x7F (0..127), so the cast to char is lossless. */
 static enum kbd_event unknown(uint8_t make, char *out) {
     *out = (char)make;
     return KBD_UNKNOWN;
@@ -328,6 +329,8 @@ static enum kbd_event handle_plain(uint8_t make, bool release, char *out) {
     int key = function_key(make);
     if (key) return special(key, out);
 
+    /* Ctrl must be evaluated before CapsLock folding: the Ctrl branch
+     * matches lowercase 'a'..'z' straight from sc_ascii. */
     bool shift = (modifiers & (MOD_LSHIFT | MOD_RSHIFT)) != 0;
     char c = shift ? sc_ascii_shift[make] : sc_ascii[make];
     if (!c) return unknown(make, out);
@@ -359,7 +362,7 @@ static enum kbd_event handle_extended(uint8_t make, bool release, char *out) {
     case 0x5D: return special(KBD_KEY_MENU, out);
     case 0x37: return special(KBD_KEY_PRINTSCREEN, out);
     case 0x1C: return special(KBD_KEY_KP_ENTER, out);
-    case 0x35: return character('/', out);
+    case 0x35: return character('/', out);   /* KP '/' is '/' regardless of NumLock */
     default:   break;
     }
 
@@ -431,6 +434,7 @@ uint8_t kbd_locks(void) {
 
 const char *kbd_key_name(int key) {
     static const char *const names[] = {
+        [KBD_KEY_NONE] = "NONE",
         [KBD_KEY_UP] = "UP", [KBD_KEY_DOWN] = "DOWN", [KBD_KEY_LEFT] = "LEFT", [KBD_KEY_RIGHT] = "RIGHT",
         [KBD_KEY_HOME] = "HOME", [KBD_KEY_END] = "END", [KBD_KEY_PGUP] = "PGUP", [KBD_KEY_PGDN] = "PGDN",
         [KBD_KEY_INSERT] = "INSERT", [KBD_KEY_DELETE] = "DELETE", [KBD_KEY_ESC] = "ESC",
@@ -471,15 +475,26 @@ void kbd_reset(void) {
 bool kbd_init(void) {
     uint64_t flags = cpu_irq_save();
     kbd_reset();
-    bool ok = kbd_setup();
-    if (ok && !irq_hooked) irq_hooked = irq_register(KBD_IRQ, kbd_irq, NULL) == 0;
-    ok = ok && irq_hooked;
-    if (ok) update_leds();
+    bool kbd_rdy_state = kbd_setup();
+
+    if (kbd_rdy_state && !irq_hooked) { irq_hooked = irq_register(KBD_IRQ, kbd_irq, NULL) == 0; }
+
+    kbd_rdy_state = kbd_rdy_state && irq_hooked;
+
+    if (kbd_rdy_state) {
+        update_leds();
+    } else if (!irq_hooked) {
+        /* No handler is installed: leave the controller idle rather than
+         * feeding an interrupt vector that has nobody listening. */
+        (void)kbd_write_command(CMD_DISABLE_KBD);
+        kbd_drain();
+    }
+
     cpu_irq_restore(flags);
 
     struct irq_info info = irq_get_info(KBD_IRQ);
     klog("• KEYBOARD [%s] irq=%u, registered=%s\n",
-         ok ? "OK" : "FAILED", (unsigned)KBD_IRQ, info.registered ? "true" : "false");
-    log_write("keyboard.h: kbd_init(%s)\n", ok ? "OK" : "FAILED");
-    return ok;
+         kbd_rdy_state ? "OK" : "FAILED", (unsigned)KBD_IRQ, info.registered ? "true" : "false");
+    log_write("keyboard.h: kbd_init(%s)\n", kbd_rdy_state ? "OK" : "FAILED");
+    return kbd_rdy_state;
 }
