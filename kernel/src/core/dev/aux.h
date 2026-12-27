@@ -31,5 +31,11 @@ struct port_auxiliary {
     bool        (*b64dec)(string encoded, uint8_t *out, size_t out_cap, size_t *out_len);
     bool        (*b64enc_len)(size_t plain_len, size_t *out_len);
     bool        (*b64dec_len)(string encoded, size_t *out_len);
+    /* machine status */
+    bool        (*have_mouse)(void);
+    bool        (*have_kbd)(void);
+    bool        (*have_fb)(void);
+    bool        (*have_display)(void);
+    bool        (*have_network)(void);
 };
 #endif
