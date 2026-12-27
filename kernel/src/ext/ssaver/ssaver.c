@@ -11,7 +11,7 @@
 #include <core/services/comp.h>
 #include <core/services/display.h>
 
-/* Small screen saver applet
+/* Small screen saver
  *   orbit  = loop tasks, a pulse flies in when a task reports units of work
  *   sparks = IRQ 1..15 (IRQ0 is the clock, it drives the beat)
  *   floor  = heap blocks, width by size, hatched when used
@@ -127,7 +127,7 @@ static int visit_block(const struct heap_block_view *v, void *ctx) {
 
 /* drawing */
 
-static void draw_heart(void) {
+static void draw_shapes(void) {
     uint32_t period = 30 - load / 16;           /* busier means faster */
     uint32_t t = frames % period;
     int32_t beat = t < 3 ? (int32_t)t * 4 : t < 9 ? (int32_t)(9 - t) * 2 : 0;
@@ -150,7 +150,7 @@ static void draw_frame(void) {
     for (uint32_t a = 0; a < 256; a += 4)
         comp_put_pixel(&cur, CX + isin(a + 64) * 104 / 256, CY + isin(a) * 62 / 256, DARK);
 
-    draw_heart();
+    draw_shapes();
 
     uint32_t n = loop_get_stats().tasks;
     for (int i = 0; i < MAX_PULSES; i++) {
@@ -244,7 +244,7 @@ static uint32_t hb_run(void *ctx, uint32_t budget) {
     return 1;
 }
 
-static struct task hb_task = { .name = "Extensions", .run = hb_run, .budget = 8, .period = 40 };
+static struct task hb_task = { .name = "Extensions", .run = hb_run, .budget = 8, .period = 60 };
 
 static void hb_free(void) {
     comp_surface_destroy_ex(&cur);
@@ -255,7 +255,7 @@ static void hb_enter(void) { full_paint = true; sample(false); }
 
 static const struct display_channel channel = { .name = "screensaver", .pointer = false, .enter = hb_enter, .leave = hb_free, };
 
-static int cmd_heart_fn(const struct cmd_args *a) {
+static int cmd_screensaver_fn(const struct cmd_args *a) {
     (void)a;
     if (hb_id < 0) return CMD_ERR;
     hb_free();
@@ -274,5 +274,5 @@ static int hb_ext_init(void) {
     return 0;
 }
 
-SYM_EXTENSION(heartbeat, hb_ext_init, EXT_PRIO_CONSOLE);
-SYM_COMMAND(sleep, "", "Start screensaver", cmd_heart_fn);
+SYM_EXTENSION(screensaver, hb_ext_init, EXT_PRIO_CONSOLE);
+SYM_COMMAND(sleep, "", "Start screensaver", cmd_screensaver_fn);
