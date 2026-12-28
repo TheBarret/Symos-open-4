@@ -11,11 +11,13 @@
 /* general settings */
 #define SYM_USE_PCI         true    /* use PCI probe */
 #define SYM_USE_CRON        true    /* use cron deamon (requires rts, CMOS) */
-#define SYM_USE_NETWORK     true    /* use ipv4 (icmp only, experimental) */
+#define SYM_USE_NETWORK     true    /* use ipv4 (icmp chat server, experimental) */
 
 /* debugging */
+#define SYM_SHOW_CHAT       false   /* verbosity, echo chat conversations */
 #define SYM_SHOW_BOOTLOG    true    /* verbosity, echo bootlog */
 #define SYM_VERBOSE         false   /* verbosity, kprintf() all log data */
+
 
 /* CPU parameters
  * Ref: src/core/arch/cpu.c, cpu.h
@@ -66,16 +68,16 @@
  * so the actual rate is PIT_FREQ / (PIT_FREQ / TIMER_HZ),
  * which is close to but not exactly TIMER_HZ. Query timer_hz() for the real value.
  */
-#define TIMER_HZ  1000u
-#define PIT_FREQ  1193182ull        /* Hz, the PIT's input clock */
-#define PIT_CH0   0x40
-#define PIT_CMD   0x43
+#define TIMER_HZ        1000u
 #define TIMER_MAX_TASKS 16u
+#define PIT_FREQ        1193182ull        /* Hz, the PIT's input clock */
+#define PIT_CH0         0x40
+#define PIT_CMD         0x43
 
 /* Display Muxer settings
  * Ref: src/core/services/display.c, display.h
  */
-#define DISPLAY_MAX_CHANNELS 4 /* cap mux channels */
+#define DISPLAY_MAX_CHANNELS 4  /* cap mux channels */
 #define DISPLAY_CONSOLE      0  /* hardcode console */
 
 /* Keyboard settings
@@ -89,7 +91,7 @@
 /* Mouse settings
  * Ref: src/core/dev/mouse.c, mouse.h
  */
-#define MOUSE_IRQ       12u     /* mouse irq */
+#define MOUSE_IRQ        12u    /* mouse irq */
 #define MOUSE_SPIN_LIMIT 5000   /* 5000 - 10k cycles */
 #define MOUSE_RING_SIZE  64u
 
@@ -128,21 +130,21 @@
 /* Command dispatcher settings
  * Ref: src/core/cmd.h
  */
-#define CMD_TOKEN_MAX   24u    /* longest single parameter, e.g. "[iterations:num]" */
-#define CMD_MAX_ARGS    15     /* most arguments one command can take, SHELL_ARG_MAX = CMD_MAX_ARGS+1  */
+#define CMD_TOKEN_MAX       24u    /* longest single parameter, e.g. "[iterations:num]" */
+#define CMD_MAX_ARGS        15     /* most arguments one command can take, SHELL_ARG_MAX = CMD_MAX_ARGS+1  */
 
 /* Shell settings
  * Ref: src/core/shell.h
  */
-#define SHELL_LINE_MAX  128u
-#define SHELL_ARG_MAX   (CMD_MAX_ARGS + 1)
+#define SHELL_LINE_MAX      128u
+#define SHELL_ARG_MAX       (CMD_MAX_ARGS + 1)
 
 /* Extensions settings
  * Ref: src/core/ext.h
  * Extension load priority table
  */
 enum ext_prio {
-    EXT_PRIO_ALWAYS_FIRST   = 10,   // Always first in-line
+    EXT_PRIO_ALWAYS_FIRST   = 10,  // Always first in-line
     EXT_PRIO_CONSOLE        = 15,  // Output backends
     EXT_PRIO_DRIVER         = 20,  // Hardware drivers
     EXT_PRIO_FS             = 25,  // Filesystem
@@ -153,7 +155,7 @@ enum ext_prio {
 /* Thread budget settings
  * Ref: src/core/loop.h
  */
-#define LOOP_MAX_TASKS 16u
+#define LOOP_MAX_TASKS      16u
 
 /* MMIO window in kernel VA. 2 MiB is enough for one NIC BAR0 (128 KiB)
  * plus headroom for future devices. Must not collide with the kernel
@@ -190,18 +192,24 @@ enum ext_prio {
 
 /* Network settings
  * Ref: src/core/network
+ *
+ * Setup host network:
+ *   sudo ip tuntap add tap0 mode tap user $USER
+ *   sudo ip addr add 10.0.2.1/24 dev tap0
+ *   sudo ip link set tap0 up
+ *
  */
 #define NET_IP4(a,b,c,d) ((((uint32_t)(a) & 0xFFu) << 24) | (((uint32_t)(b) & 0xFFu) << 16) | (((uint32_t)(c) & 0xFFu) <<  8) |  ((uint32_t)(d) & 0xFFu))
-#define NET_OUR_IP          NET_IP4(10, 0, 2, 15)   /* 10.0.2.15 */
-#define NET_GATEWAY_IP      NET_IP4(10, 0, 2, 2)    /* 10.0.2.2  */
-#define NET_MTU             1500u                   /* default */
-#define NET_FRAME_MAX       2048u                   /* hard cap */
-#define NET_FLUSH_PERIOD    10u                     /* flush period in ms */
-#define NET_FLUSH_BUDGET    8
-#define NET_RX_MAX_HANDLERS 8u
-#define NET_DROP_LOG_LIMIT  8u
-#define NET_SELFTEST_RETRIES  200
-#define NET_SELFTEST_SLEEP_MS 10
+#define NET_OUR_IP              NET_IP4(10, 0, 2, 15)   /* 10.0.2.15 */
+#define NET_GATEWAY_IP          NET_IP4(10, 0, 2, 1)    /* Tap0: 10.0.2.1  */
+#define NET_MTU                 1500u                   /* default */
+#define NET_FRAME_MAX           2048u                   /* hard cap */
+#define NET_FLUSH_PERIOD        10u                     /* flush period in ms */
+#define NET_FLUSH_BUDGET        8
+#define NET_RX_MAX_HANDLERS     8u
+#define NET_DROP_LOG_LIMIT      8u
+#define NET_SELFTEST_RETRIES    200
+#define NET_SELFTEST_SLEEP_MS   10
 
 /* Intel 82574L (e1000e family). PCI 8086:10D3.
  * driver tunables, ring sizes are descriptors, buffers are bytes.
@@ -217,22 +225,22 @@ enum ext_prio {
 #define E1000_RX_BUF_SIZE   2048u
 
 /* ARP */
-#define ARP_CACHE_SIZE      16          /* fixed discrete cache */
-#define ARP_ENTRY_TTL_MS    60000u      /* TTL in milliseconds */
-#define ARP_OP_REQUEST      1           /* ARP header on the wire (big-endian), 28 bytes. */
-#define ARP_OP_REPLY        2           /* ARP header on the wire (big-endian), 28 bytes. */
-#define ARP_ETH_HDR_LEN     14u
-#define ARP_IPV4_HDR_LEN    28u
-#define ARP_FRAME_MIN_LEN   60u
-#define ARP_TX_FAIL_LOG_LIMIT 4u
+#define ARP_CACHE_SIZE          16          /* fixed discrete cache */
+#define ARP_ENTRY_TTL_MS        60000u      /* TTL in milliseconds */
+#define ARP_OP_REQUEST          1           /* ARP header on the wire (big-endian), 28 bytes. */
+#define ARP_OP_REPLY            2           /* ARP header on the wire (big-endian), 28 bytes. */
+#define ARP_ETH_HDR_LEN         14u
+#define ARP_IPV4_HDR_LEN        28u
+#define ARP_FRAME_MIN_LEN       60u
+#define ARP_TX_FAIL_LOG_LIMIT   4u
 
 /* IPV4 */
-#define IPV4_HDR_LEN        20u
-#define IPV4_PROTO_ICMP     1u
-#define IPV4_PROTO_TCP      6u
-#define IPV4_PROTO_UDP      17u
-#define IPV4_MAX_HANDLERS   4u
-#define IPV4_DEFAULT_TTL    255u        /* TTL Signatures:
+#define IPV4_HDR_LEN            20u
+#define IPV4_PROTO_ICMP         1u
+#define IPV4_PROTO_TCP          6u
+#define IPV4_PROTO_UDP          17u
+#define IPV4_MAX_HANDLERS       4u
+#define IPV4_DEFAULT_TTL        255u    /* TTL Signatures:
                                          * Linux / macOS / FreeBSD	            64
                                          * Windows (XP/Vista/7/10 and later)	128
                                          * Solaris / AIX / some BSDs	        255
@@ -259,7 +267,6 @@ enum ext_prio {
 #define SEED_MIX64_LOW       0x94d049bb133111ebull   /* x ^= x >> 27; x *= LOW */
 #define SEED_DERIVATIVE      0x9E3779B97F4A7C15ull   /* folding, seed ^ (tag * deriv) */
 
-
 /* Bus settings
  * Ref: src/core/bus.h, bus.c
  */
@@ -278,6 +285,9 @@ enum bus_class {            /* device class table */
 
 /* Fail at build */
 
+_Static_assert(NET_FRAME_MAX >= E1000_RX_BUF_SIZE,           "config.h: NET_FRAME_MAX must hold a full RX descriptor buffer");
+_Static_assert(E1000_TX_BUF_SIZE >= NET_FRAME_MAX,           "config.h: TX buffer must hold the largest transmit frame");
+_Static_assert(NET_FRAME_MAX>=NET_MTU+ARP_ETH_HDR_LEN+4,     "config.h: NET_FRAME_MAX must hold a full MTU frame");
 _Static_assert((PMM_PAGE_SIZE  & (PMM_PAGE_SIZE  - 1)) == 0, "config.h: PMM_PAGE_SIZE must be a power of two");
 _Static_assert((VMM_PAGE_SIZE  & (VMM_PAGE_SIZE  - 1)) == 0, "config.h: VMM_PAGE_SIZE must be a power of two");
 _Static_assert((HEAP_ALIGN     & (HEAP_ALIGN     - 1)) == 0, "config.h: HEAP_ALIGN must be a power of two");
