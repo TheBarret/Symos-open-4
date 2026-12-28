@@ -11,7 +11,6 @@
 
 /* codebase: 0.4.0 */
 
-#define IPV4_MAX_HANDLERS 4u
 
 struct ipv4_handler {
     uint8_t       proto;
@@ -24,16 +23,12 @@ static uint64_t            g_rx_total = 0;
 static uint64_t            g_rx_dropped = 0;
 static uint64_t            g_tx_total = 0;
 
-static inline uint16_t be16(const uint8_t *p) {
-    return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]);
-}
+static inline uint16_t be16(const uint8_t *p) { return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]); }
 static inline uint32_t be32(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) |
            ((uint32_t)p[2] << 8)  |  (uint32_t)p[3];
 }
-static inline void put_be16(uint8_t *p, uint16_t v) {
-    p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v;
-}
+static inline void put_be16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
 static inline void put_be32(uint8_t *p, uint32_t v) {
     p[0] = (uint8_t)(v >> 24); p[1] = (uint8_t)(v >> 16);
     p[2] = (uint8_t)(v >> 8);  p[3] = (uint8_t)v;
@@ -44,9 +39,7 @@ uint16_t ipv4_checksum(const uint8_t *data, size_t len) {
     for (size_t i = 0; i + 1 < len; i += 2) {
         sum += ((uint32_t)data[i] << 8) | data[i + 1];
     }
-    if (len & 1) {
-        sum += (uint32_t)data[len - 1] << 8;
-    }
+    if (len & 1) { sum += (uint32_t)data[len - 1] << 8; }
     while (sum >> 16) sum = (sum & 0xFFFFu) + (sum >> 16);
     return (uint16_t)(~sum);
 }
@@ -68,8 +61,10 @@ bool ipv4_proto_register(uint8_t proto, ipv4_proto_fn fn) {
 
 bool ipv4_handle(const uint8_t *p, uint16_t len, const uint8_t *src_mac) {
     g_rx_total++;
-
-    if (!p || len < IPV4_HDR_LEN) { g_rx_dropped++; return false; }
+    if (!p || len < IPV4_HDR_LEN) {
+        g_rx_dropped++;
+        return false;
+    }
 
     uint8_t  ver_ihl = p[0];
     uint8_t  version = (uint8_t)(ver_ihl >> 4);
@@ -114,8 +109,7 @@ bool ipv4_handle(const uint8_t *p, uint16_t len, const uint8_t *src_mac) {
     return false;
 }
 
-bool ipv4_send(uint32_t dst_ip, uint8_t proto,
-               const uint8_t *payload, uint16_t len) {
+bool ipv4_send(uint32_t dst_ip, uint8_t proto, const uint8_t *payload, uint16_t len) {
     if (len > NET_MTU - IPV4_HDR_LEN) return false;
 
     const uint8_t *dst_mac = arp_lookup(dst_ip);

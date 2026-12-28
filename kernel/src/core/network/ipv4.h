@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <core/version.h>
 
 /* Small IPv4 Driver: validate header, dispatch on protocol, build outbound
  * headers. No fragmentation, no options (IHL must be 5), no forwarding.
@@ -10,18 +11,6 @@
 
 /* codebase: 0.4.0 */
 
-#define IPV4_HDR_LEN       20u
-#define IPV4_PROTO_ICMP    1u
-#define IPV4_PROTO_TCP     6u
-#define IPV4_PROTO_UDP     17u
-
-/* TTL Signatures
- * Linux / macOS / FreeBSD	            64
- * Windows (XP/Vista/7/10 and later)	128
- * Solaris / AIX / some BSDs	        255
- * Old Windows 95/98	                32
- */
-#define IPV4_DEFAULT_TTL   255u
 
 /* Protocol handler signature. Called with the payload after the IPv4
  * header (i.e. the ICMP message), the payload length, and the sender's

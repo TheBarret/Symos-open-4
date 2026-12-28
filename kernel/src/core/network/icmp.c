@@ -7,27 +7,21 @@
 
 #include <core/network/icmp.h>
 #include <core/network/ipv4.h>
+#include <core/network/chat.h>
 
 /* codebase: 0.4.0 */
 
-static uint64_t g_icmp_requests    = 0;
+static uint64_t g_icmp_requests     = 0;
 static uint64_t g_icmp_replies_sent = 0;
-static uint64_t g_icmp_dropped     = 0;
+static uint64_t g_icmp_dropped      = 0;
 
-static inline uint16_t be16(const uint8_t *p) {
-    return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]);
-}
-static inline void put_be16(uint8_t *p, uint16_t v) {
-    p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v;
-}
+static inline uint16_t be16(const uint8_t *p) { return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]); }
+static inline void put_be16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
 
-bool icmp_handle(const uint8_t *p, uint16_t len,
-                 uint32_t src_ip, uint32_t dst_ip,
-                 const uint8_t *src_mac) {
+bool icmp_handle(const uint8_t *p, uint16_t len, uint32_t src_ip, uint32_t dst_ip, const uint8_t *src_mac) {
     (void)dst_ip; (void)src_mac;
 
     if (len < ICMP_HDR_LEN) { g_icmp_dropped++; return false; }
-
     /* ICMP checksum covers the whole message (header + data). */
     if (ipv4_checksum(p, len) != 0u) { g_icmp_dropped++; return false; }
 
@@ -45,12 +39,20 @@ bool icmp_handle(const uint8_t *p, uint16_t len,
         memcpy(reply, p, len);
         reply[0] = ICMP_TYPE_ECHO_REPLY;
         reply[1] = 0u;
-        put_be16(reply + 2, 0u);                  /* checksum placeholder */
+
+        /* ICMP chat: recompose & forward , patch note: p object stays const */
+        bool detected = icmp_recompose(reply + ICMP_HDR_LEN, (uint16_t)(len - ICMP_HDR_LEN), src_ip);
+
+        /* checksum placeholder */
+        put_be16(reply + 2, 0u);
         uint16_t csum = ipv4_checksum(reply, len);
         put_be16(reply + 2, csum);
 
         bool ok = ipv4_send(src_ip, IPV4_PROTO_ICMP, reply, len);
         if (ok) g_icmp_replies_sent++;
+
+        if (detected) { log_write("icmp.h: detected message, %lu replies processed\n", (unsigned long)g_icmp_replies_sent); }
+
         return ok;
     }
 
