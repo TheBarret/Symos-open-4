@@ -6,14 +6,15 @@
 #include <core/services/logger.h>
 
 #include <core/network/icmp.h>
+#include <core/network/icmpc.h>
 #include <core/network/ipv4.h>
-#include <core/network/chat.h>
 
 /* codebase: 0.4.0 */
 
 static uint64_t g_icmp_requests     = 0;
 static uint64_t g_icmp_replies_sent = 0;
 static uint64_t g_icmp_dropped      = 0;
+static uint64_t g_icmp_special      = 0;
 
 static inline uint16_t be16(const uint8_t *p) { return (uint16_t)(((uint16_t)p[0] << 8) | (uint16_t)p[1]); }
 static inline void put_be16(uint8_t *p, uint16_t v) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
@@ -51,13 +52,17 @@ bool icmp_handle(const uint8_t *p, uint16_t len, uint32_t src_ip, uint32_t dst_i
         bool ok = ipv4_send(src_ip, IPV4_PROTO_ICMP, reply, len);
         if (ok) g_icmp_replies_sent++;
 
-        if (detected) { log_write("icmp.h: detected message, %lu replies processed\n", (unsigned long)g_icmp_replies_sent); }
-
+        if (detected) {
+            g_icmp_special++;
+            log_write("icmp.h: %lu/%lu frames processed\n",
+                (unsigned long)g_icmp_replies_sent,
+                (unsigned long)g_icmp_special);
+        }
         return ok;
     }
 
     if (type == ICMP_TYPE_ECHO_REPLY) {
-        /* We never send requests, so replies are unsolicited. Drop. */
+        /* current kernel never sends requests, any replies are unsolicited */
         g_icmp_dropped++;
         return false;
     }
