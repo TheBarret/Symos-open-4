@@ -12,10 +12,7 @@
 #include <unistd.h>
 #include <errno.h>
 
-/* Symbiote Chat Client
- * Protocol: SYM1/ICMP
- * Version : 0.4.0
- */
+/* SYM1 ICMP Chat Client */
 
 #define SYM_BODY       256
 #define SYM_TEXT       224
@@ -297,13 +294,13 @@ static void process_response(
         return;
 
     if (client->last && number > client->last + 1)
-        puts("*** Warning: data was (partially) unrecoverable");
+        puts("*** Warning: data was (partially) unrecoverable\n");
 
     client->last = number;
 
-    /* Message output. */
+    /* message output format (IRC-style) */
 
-    printf("<%u:%us> ", number, get32(body + 16));
+    printf("<%u:%us:", number, get32(body + 16));
 
     for (int i = 0; i < SYM_NICK_LEN && body[24 + i]; i++)
         putchar(clean(body[24 + i]));
