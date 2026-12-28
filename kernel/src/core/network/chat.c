@@ -67,7 +67,7 @@ static void post(const uint8_t *b, uint32_t src_ip) {
     char text[CHAT_TEXT_MAX + 1] = {0};
     memcpy(nick, m->nick, CHAT_NICK_LEN);
     memcpy(text, m->text, len);
-    kprintf("<#%u:%u:%s> %s\n", (unsigned)m->channel, (unsigned)m->number, nick, text);
+    if (SYM_SHOW_CHAT) { kprintf("<#%u:%u:%s> %s\n", (unsigned)m->channel, (unsigned)m->number, nick, text); }
     log_write("chat.h: post(id=%u, len=%u, ip=%u.%u.%u.%u)\n",
               (unsigned)post_id, (unsigned)len,
               (unsigned)(src_ip >> 24), (unsigned)((src_ip >> 16) & 0xFF),
