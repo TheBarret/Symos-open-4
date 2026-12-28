@@ -19,6 +19,7 @@
 #include <core/network/e1000e.h>
 #include <core/network/ipv4.h>
 #include <core/network/icmp.h>
+#include <core/network/icmpc.h>
 
 /* Single-NIC network core. One global handle for the e1000e; exposes send/poll,
  * our IP/MAC, and a dispatch hook for received frames.
@@ -34,23 +35,21 @@ struct net_rx_handler {
 
 static struct e1000e        g_nic;
 static bool                 g_ready;
-static uint32_t             g_our_ip        = NET_OUR_IP;
-static uint64_t             g_frames_total  = 0;
-static uint64_t             g_frames_dropped = 0;
-static uint64_t             g_frames_bytes  = 0;
-static bool                 g_net_task_added = false;
-
+static uint32_t             g_our_ip            = NET_OUR_IP;
+static uint64_t             g_frames_total      = 0;
+static uint64_t             g_frames_dropped    = 0;
+static uint64_t             g_frames_bytes      = 0;
+static bool                 g_net_task_added    = false;
+static uint32_t              g_handler_count    = 0;
+static uint32_t              g_drop_logged      = 0;
 static struct net_rx_handler g_handlers[NET_RX_MAX_HANDLERS];
-static uint32_t              g_handler_count = 0;
-static uint32_t              g_drop_logged   = 0;
 
 /* RX dispatch -*/
 
 bool net_rx_register(uint16_t ethertype, net_rx_handler_fn fn) {
     if (!fn) return false;
     if (g_handler_count >= NET_RX_MAX_HANDLERS) {
-        log_write("net.h: rx handler table full, cannot register 0x%04x\n",
-                  (unsigned)ethertype);
+        log_write("net.h: rx handler table full, cannot register 0x%04x\n", (unsigned)ethertype);
         return false;
     }
     for (uint32_t i = 0; i < g_handler_count; i++) {
@@ -67,8 +66,7 @@ bool net_rx_register(uint16_t ethertype, net_rx_handler_fn fn) {
 
 /* ARP is registered as the 0x0806 handler by net_init. This thin wrapper
  * adapts the (payload, len, src_mac) handler signature to arp_handle(). */
-static bool net_arp_rx(const uint8_t *payload, uint16_t len,
-                       const uint8_t *src_mac) {
+static bool net_arp_rx(const uint8_t *payload, uint16_t len, const uint8_t *src_mac) {
     (void)src_mac;
     return arp_handle(payload, len);
 }
@@ -99,8 +97,7 @@ void net_rx_dispatch(const uint8_t *frame, uint16_t len) {
 
     g_frames_dropped++;
     if (g_drop_logged < NET_DROP_LOG_LIMIT) {
-        log_write("net.c: no handler for ethertype 0x%04x, dropping\n",
-                  (unsigned)et);
+        log_write("net.c: no handler for ethertype 0x%04x, dropping\n", (unsigned)et);
         g_drop_logged++;
     }
 }
@@ -112,22 +109,18 @@ bool net_send(const void *frame, uint16_t len) {
     return e1000e_send(&g_nic, frame, len);
 }
 
-bool net_send_reply(const uint8_t *dst_mac, uint16_t ethertype,
-                    const uint8_t *payload, uint16_t len) {
+bool net_send_reply(const uint8_t *dst_mac, uint16_t ethertype, const uint8_t *payload, uint16_t len) {
     if (!g_ready || !dst_mac || !payload) return false;
     if (len > (uint16_t)(NET_FRAME_MAX - ARP_ETH_HDR_LEN)) return false;
-
-    uint8_t  frame[ARP_FRAME_MIN_LEN];
+    uint8_t  frame[NET_FRAME_MAX];
     uint16_t total    = (uint16_t)(ARP_ETH_HDR_LEN + len);
     uint16_t send_len = (total < ARP_FRAME_MIN_LEN) ? ARP_FRAME_MIN_LEN : total;
-
     memset(frame, 0, send_len);
     memcpy(frame + 0, dst_mac, 6);
     memcpy(frame + 6, net_our_mac(), 6);
     frame[12] = (uint8_t)(ethertype >> 8);
     frame[13] = (uint8_t)ethertype;
     memcpy(frame + ARP_ETH_HDR_LEN, payload, len);
-
     return e1000e_send(&g_nic, frame, send_len);
 }
 
@@ -165,7 +158,6 @@ static uint32_t net_flush(void *ctx, uint32_t budget) {
         net_rx_dispatch(frame, len);
         processed++;
     }
-
     return processed;
 }
 
@@ -209,9 +201,9 @@ bool net_init(void) {
          (unsigned)(g_our_ip >> 24), (unsigned)((g_our_ip >> 16) & 0xFF),
          (unsigned)((g_our_ip >> 8) & 0xFF), (unsigned)(g_our_ip & 0xFF));
 
-    /* Return g_ready, not g_net_task_added: the NIC is usable even if
-     * the cooperative task failed to register (polling callers can
-     * still drain it manually). */
+    /* Patch note:
+     * Return g_ready, not g_net_task_added, the NIC is usable even if the cooperative task failed to register
+     * (polling callers can still drain it manually). */
     return g_ready;
 }
 
@@ -223,29 +215,33 @@ uint64_t net_get_frames_bytes(void)   { return g_frames_bytes; }
 
 int cmd_net_info_fn(const struct cmd_args *a) {
     (void)a;
+    if (!SYM_USE_NETWORK) {
+        kprintf("Network is disabled\n");
+        return CMD_DISABLED;
+    }
+
     char tmp_bytes[32];
-    bytes_format_i64(tmp_bytes, sizeof(tmp_bytes),
-                     (unsigned long long)g_frames_bytes, NULL);
+    bytes_format_i64(tmp_bytes, sizeof(tmp_bytes), (unsigned long long)g_frames_bytes, NULL);
 
     uint64_t tmp_arp_q = arp_get_requests_total();
     uint64_t tmp_arp_r = arp_get_replies_total();
 
+    static struct chat_stats ic_stats;
+    chat_get_stats(&ic_stats);
+
     kprintf("Network status\n");
     kprintf("  Driver    : %s\n", E1000_NAME);
-    kprintf("  MTU       : %u\n", (unsigned)NET_MTU);
-    kprintf("  ARP       : req=%llu/%llu\n\n",
-            (unsigned long long)tmp_arp_q, (unsigned long long)tmp_arp_r);
+    kprintf("  MTU, FMAX : %u, %u\n\n", (unsigned)NET_MTU, (unsigned)NET_FRAME_MAX);
     kprintf("  ┐ LAYER           ┐ PROCESSED       ┐ DROPPED\n");
     kprintf("  └─────────────────┼─────────────────┼─────────────────┐\n");
-    kprintf("    %-17s %-17llu %-17llu\n",
-            "net.frames",
-            (unsigned long long)g_frames_total,
-            (unsigned long long)g_frames_dropped);
-    kprintf("    %-17s %-17s %-17s\n",
-            "net.bytes", tmp_bytes, "-");
-    kprintf("    %-17s %-17llu %-17s\n",
-            "net.arp",
-            (unsigned long long)(tmp_arp_q + tmp_arp_r), "-");
+    kprintf("    %-17s %-17llu %-17llu\n", "net.frames", (unsigned long long)g_frames_total, (unsigned long long)g_frames_dropped);
+    kprintf("    %-17s %-17s %-17s\n", "net.bytes", tmp_bytes, "-");
+    kprintf("    %-17s %-17llu %-17s\n", "net.arp", (unsigned long long)(tmp_arp_q + tmp_arp_r), "-");
+    kprintf("    %-17s %-17llu %-17llu\n", "net.icmpc", (unsigned long long)ic_stats.accepted, (unsigned long long)ic_stats.rejected);
+    kprintf("    %-17s %-17llu %-17s\n", "icmpc.requests", (unsigned long long)ic_stats.requests, "-");
+    kprintf("    %-17s %-17llu %-17s\n", "icmpc.responses", (unsigned long long)ic_stats.responses, "-");
+    kprintf("    %-17s %-17llu %-17s\n", "icmpc.duplicates", (unsigned long long)ic_stats.duplicates, "-");
+    kprintf("    %-17s %-17llu %-17s\n", "icmpc.frags", (unsigned long long)ic_stats.history_gaps, "-");
     kprintf("  └─────────────────────────────────────────────────────┐\n");
     return 0;
 }
