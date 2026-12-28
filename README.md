@@ -18,7 +18,7 @@ The project is primarily a learning and experimentation platform for low-level C
 - **Ramfs:**
   In-memory VFS with directories, files, handles, append/truncate behavior, seeking, unlinking, path normalization, and shell commands such as ls, cd, cat, catn, and rm.
 - **Networking:**
-  PCI discovery and Intel E1000e driver support, Ethernet/ARP (*not finished yet*).
+  PCI discovery and Intel E1000e driver support, `Ethernet/ARP/ICMP`, experimental `ICMP Chat` uses ICMP packets as infrastructure.
 - **Interactive shell:**
   A terminal with command lookup, typed arguments, usage reporting, command help and system diagnostics.
 - **Composite renderer:** A 2D composition render library.
