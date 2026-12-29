@@ -14,7 +14,7 @@
 #define SYM_USE_NETWORK     true    /* use ipv4 (icmp chat server, experimental) */
 
 /* debugging */
-#define SYM_SHOW_CHAT       false   /* verbosity, echo chat conversations */
+#define SYM_SHOW_CHAT       true   /* verbosity, echo chat conversations */
 #define SYM_SHOW_BOOTLOG    true    /* verbosity, echo bootlog */
 #define SYM_VERBOSE         false   /* verbosity, kprintf() all log data */
 
@@ -214,9 +214,7 @@ enum ext_prio {
 /* Intel 82574L (e1000e family). PCI 8086:10D3.
  * driver tunables, ring sizes are descriptors, buffers are bytes.
  * TX needs only enough ring to cover a burst;
- * RX wants more so a slow drain doesn't drop frames.
- */
-
+ * RX wants more so a slow drain doesn't drop frames. */
 #define E1000_VENDOR        0x8086
 #define E1000_DEVICE        0x10D3
 #define E1000_TX_RING_DESC  32u         /* bump up to 64~ if you see ring underruns, TX/RX must be equal. */
@@ -251,6 +249,23 @@ enum ext_prio {
 #define ICMP_TYPE_ECHO_REPLY    0u
 #define ICMP_TYPE_ECHO_REQUEST  8u
 #define ICMP_HDR_LEN            8u
+
+/* ICMPC */
+#define MSG_BUFFER              256u
+#define MSG_RING                64u
+#define MSG_VERSION             1u
+#define MSG_ASK                 1u
+#define MSG_ANSWER              2u
+#define MSG_FLAG_MORE           0x02u
+#define MSG_BODY_LEN            256u
+#define MSG_TEXT_MAX            224u
+#define MSG_NICK_LEN            8u
+#define GAP_MARKS               16u /* record keep by n-gaps */
+/* Per-channel occupancy cap.
+ * No single channel may hold more than this many slots in the shared ring,
+ * so a burst on one channel cannot evict every other channel's history. */
+#define MSG_RING_PER_CHANNEL_MAX (MSG_RING / 4u)
+
 
 /* Seeds & Random
  * Ref: src/lib/seed.h, src/lib/random.h
