@@ -27,7 +27,8 @@ The project is primarily a learning and experimentation platform for low-level C
 ---
 
 <img width="411" height="270" alt="splash" src="https://github.com/user-attachments/assets/a382576c-f0c1-4254-bd39-26a3fdd3b308" />
-<img width="411" height="270" alt="bootlog" src="https://github.com/user-attachments/assets/41d5b73f-a238-4375-9abb-7c1c0c931278" />
+<img width="411" height="270" alt="image" src="https://github.com/user-attachments/assets/3f09ae6f-c448-4315-a713-64ef38d36fb6" />
+
 
 ### Kernel Tools & Inspection
 
