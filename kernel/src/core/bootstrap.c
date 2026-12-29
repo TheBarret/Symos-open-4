@@ -46,7 +46,7 @@
  *   │           ├─ log_open(kernel.log) → print_bootstrap_info()
  *   │           ├─ load_peripherals()  display, terminal, keyboard, mouse, tasks (fatal)
  *   │           ├─ load_libraries()    sse, seed, random, cron
- *   │           ├─ load_pci()          pci, catalog, network, mmio
+ *   │           ├─ load_pci()          pci, catalog, network, mmio, icmp, icmp-chat (experimental)
  *   │           ├─ bus_init() → ext_init_all() → cmd_selfcheck()
  *   │           └─ shell_init() → welcome
  *   └─ Stage 3: loop_run(cpu_sti_hlt)
@@ -54,18 +54,20 @@
 
 /* codebase: 0.4.0 */
 
-static bool g_bootstrap_lock = false;
-static bool g_dmuxer_seen = false;
-static bool g_kbd_seen = false;
-static bool g_mouse_seen = false;
-static bool g_fb_seen = false;
-static bool g_net_seen = false;
 
-bool machine_has_mouse(void) { return g_mouse_seen; }
-bool machine_has_kbd(void) { return g_kbd_seen; }
-bool machine_has_fb(void) { return g_fb_seen; }
-bool machine_has_display(void) { return g_dmuxer_seen; }
-bool machine_has_network(void) { return g_net_seen; }
+/* inspections */
+static bool g_bootstrap_lock = false;
+static bool g_dmuxer_seen    = false;
+static bool g_kbd_seen       = false;
+static bool g_mouse_seen     = false;
+static bool g_fb_seen        = false;
+static bool g_net_seen       = false;
+
+bool machine_has_mouse(void)    { return g_mouse_seen; }
+bool machine_has_kbd(void)      { return g_kbd_seen; }
+bool machine_has_fb(void)       { return g_fb_seen; }
+bool machine_has_display(void)  { return g_dmuxer_seen; }
+bool machine_has_network(void)  { return g_net_seen; }
 
 /* ********************************************************************** */
 /* Primary kernel tasks
@@ -130,12 +132,14 @@ static struct task g_tasks_table[] = {
 };
 
 /* cron example every-minute */
-static void cron_minute_clock(void *ctx) { (void)ctx; }
+static uint64_t cron_sanity_counter = 0;
+static void cron_sanity_check(void *ctx) { (void)ctx; cron_sanity_counter++; }
 struct cronjob_entry cron_m_clock = {
+    .name     = "every-minute-test",
     .minute   = UINT64_MAX,  .hour     = UINT32_MAX, .dom = UINT32_MAX,
     .month    = UINT16_MAX,  .dow      = UINT8_MAX,
     .dom_star = true,        .dow_star = true,
-    .action   = cron_minute_clock,
+    .action   = cron_sanity_check,
 };
 
 /* ********************************************************************** */
@@ -154,9 +158,9 @@ static void print_bootstrap_info(void) {
 }
 
 /* report to both sinks, always returns false */
-static bool fail(const char *what) {
-    klog_error("bootstrap.h: %s\n", what);
-    log_write("bootstrap.h: %s\n", what);
+static bool boostrap_report(const char *context) {
+    klog_error("bootstrap.h: %s\n", context);
+    log_write("bootstrap.h: %s\n", context);
     return false;
 }
 
@@ -166,16 +170,16 @@ static bool load_peripherals(void) {
 
     /* display muxer owns the framebuffer; must come before any channel */
     g_dmuxer_seen = display_init();
-    if (!g_dmuxer_seen) return fail("no usable framebuffer");
+    if (!g_dmuxer_seen) return boostrap_report("no usable framebuffer");
     log_write("bootstrap.h: display muxer is enabled\n");
 
     /* terminal, registers as DISPLAY_CONSOLE (id 0), owns text rendering */
     g_fb_seen = term_init();
-    if (!g_fb_seen) return fail("no terminal detected");
+    if (!g_fb_seen) return boostrap_report("no terminal detected");
     log_write("bootstrap.h: terminal is enabled\n");
 
     g_kbd_seen = kbd_init();
-    if (!g_kbd_seen) return fail("no PS/2 keyboard detected");
+    if (!g_kbd_seen) return boostrap_report("no PS/2 keyboard detected");
     log_write("bootstrap.h: PS/2 keyboard is enabled\n");
 
     /* mouse, optional */
@@ -220,7 +224,7 @@ static void load_libraries(void) {
     /* cronjob service, depends on CMOS */
     if (SYM_USE_CRON) {
         if (cron_init()) cron_add(&cron_m_clock);
-        else (void)fail("cron_init() failed");
+        else (void)boostrap_report("cron_init() failed");
     }
 }
 
