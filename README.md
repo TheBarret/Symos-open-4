@@ -47,7 +47,10 @@ The project is primarily a learning and experimentation platform for low-level C
 
 ### ICMP Chat (Experimental)
 
-A connectionless, low-level chat transmission protocol using `ICMP` reply packets.  
+The kernel automatically primes the chat capability if network is configured.  
+A connectionless chat server feature making use of low-level `ICMP` reply packets to piggyback transmission information.  
+
+**Test client** application with source provided at: `/tools/symchat.c`  
 
 Header layout, big-endian framing:  
 ```
@@ -57,5 +60,8 @@ Header layout, big-endian framing:
    22 length(2) | 24 nick[8] | 32 text[224]
 ```
 
-<img width="972" height="452" alt="image" src="https://github.com/user-attachments/assets/9d4d6f08-e62e-43fa-8dee-4aed680c8e8c" />
+<img width="411" height="270" alt="chat" src="https://github.com/user-attachments/assets/2ff04dd3-e9de-4f9d-ab19-d530ba834d8d" />
+<img width="389" height="214" alt="image" src="https://github.com/user-attachments/assets/07f21b3a-8ae0-4f08-9555-462b2cd9eb0f" />
 
+
+---
