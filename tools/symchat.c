@@ -442,7 +442,7 @@ static int client_init(
     client->socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP);
 
     if (client->socket < 0) {
-        perror("ping socket (check net.ipv4.ping_group_range)");
+        perror("Error: ping socket (check net.ipv4.ping_group_range)");
         return -1;
     }
 
