@@ -30,10 +30,15 @@ The project is primarily a learning and experimentation platform for low-level C
 <img width="411" height="270" alt="image" src="https://github.com/user-attachments/assets/3f09ae6f-c448-4315-a713-64ef38d36fb6" />
 
 
-### Kernel Tools & Inspection
+### Kernel Inspection
 
 <img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/1ce97882-7d57-4889-8c93-9ede0766f023" />
 <img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/e77dcae9-1a17-4a55-adce-6dc3e185ebc9" />
+
+### Service Inspections
+
+<img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/af48cd2c-06fe-4a52-9917-0180d1557319" />
+<img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/0f877c33-d437-43a0-ac2b-98a05164fabd" />
 
 ### 2D Composite Renderer
 
