@@ -1,11 +1,11 @@
-
-#ifndef CORE_NETWORK_CHAT_H
-#define CORE_NETWORK_CHAT_H
+#ifndef CORE_NETWORK_ICMPC_H
+#define CORE_NETWORK_ICMPC_H
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <core/version.h>
 
-/* ICMP Chat
+/* ICMPC
  * Low-level reliable message exchange piggybacked on ICMP echo bodies.
  *
  * Numbers are big-endian, header layout:
@@ -13,27 +13,18 @@
  * - 8 boot_id(4) | 12 number(4)  | 16 time(4)  | 20 post_id(2) | 22 length(2)
  * - 24 nick[8]   | 32 text[224]
  */
-
 /* codebase: 0.4.0 */
 
-#define MSG_BUFFER     256u
-#define MSG_RING       64u
-#define MSG_VERSION    1u
-#define MSG_ASK        1u
-#define MSG_ANSWER     2u
-#define MSG_FLAG_MORE  0x02u
-
-#define MSG_BODY_LEN   256u
-#define MSG_TEXT_MAX   224u
-#define MSG_NICK_LEN   8u
-
-/* Global chat metrics.
+/* Global ICMPC metrics.
  *
  * All counters are cumulative since initialization.
- * history_gaps counts requests whose requested cursor predates
- * the oldest message still retained for that channel.
+ * history_gaps counts transitions where a client's cursor was observed
+ * to predate the oldest message still retained for its channel. A
+ * brand-new client asking from cursor 0 is not a gap. A client that
+ * keeps asking from the same stale cursor is counted once, not per
+ * request.
  */
-struct chat_stats {
+struct icmpc_stats {
     uint64_t requests;
     uint64_t accepted;
     uint64_t duplicates;
@@ -49,7 +40,7 @@ struct chat_stats {
  *
  * messages and latest_number are cumulative channel counters.
  */
-struct chat_channel_stats {
+struct icmpc_channel_stats {
     uint32_t messages;
     uint32_t oldest_number;
     uint32_t latest_number;
@@ -57,31 +48,41 @@ struct chat_channel_stats {
     uint8_t  channel;
 };
 
-/* Rewrites a valid SYM1 chat body in place.
- * Returns true when a response message was populated.
- * Returns false when the packet is not a valid chat request or
- * when no response message is available.
+/* Rewrites a valid SYM1 ICMPC ask in place into an answer.
+ *
+ * Returns true when a valid ask was rewritten. The answer may be empty
+ * (length 0, no payload); that is a normal poll response, not an error.
+ * Returns false when body is not a valid ask; body is left untouched
+ * in that case.
  */
-bool icmp_recompose(uint8_t *body, uint16_t len, uint32_t src_ip);
+bool icmpc_recompose(uint8_t *body, uint16_t len, uint32_t src_ip);
 
 /* Read-only metrics.
  *
- * chat_get_stats:
+ * icmpc_get_stats:
  *   Copies the global counters into out.
  *
- * chat_get_channels:
+ * icmpc_get_channels:
  *   Writes up to capacity active channels into out.
  *   Channels are returned in ascending channel-ID order.
  *   Returns the number of entries written.
  *
  * These functions do not allocate memory.
- * Call them from a context that is safe against concurrent chat updates.
+ * Call them from a context that is safe against concurrent ICMPC updates.
  */
-void chat_get_stats(struct chat_stats *out);
+void icmpc_get_stats(struct icmpc_stats *out);
 
-uint32_t chat_get_channels(
-    struct chat_channel_stats *out,
+uint32_t icmpc_get_channels(
+    struct icmpc_channel_stats *out,
     uint32_t capacity
 );
+
+/* result structures  */
+
+enum post_result {
+    POST_REJECTED,
+    POST_DUPLICATE,
+    POST_STORED
+};
 
 #endif
