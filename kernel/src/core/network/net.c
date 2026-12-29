@@ -226,22 +226,23 @@ int cmd_net_info_fn(const struct cmd_args *a) {
     uint64_t tmp_arp_q = arp_get_requests_total();
     uint64_t tmp_arp_r = arp_get_replies_total();
 
-    static struct chat_stats ic_stats;
-    chat_get_stats(&ic_stats);
+    static struct icmpc_stats ic_stats;
+    icmpc_get_stats(&ic_stats);
 
     kprintf("Network status\n");
     kprintf("  Driver    : %s\n", E1000_NAME);
-    kprintf("  MTU, FMAX : %u, %u\n\n", (unsigned)NET_MTU, (unsigned)NET_FRAME_MAX);
-    kprintf("  ┐ LAYER           ┐ PROCESSED       ┐ DROPPED\n");
-    kprintf("  └─────────────────┼─────────────────┼─────────────────┐\n");
+    kprintf("  MTU       : %u\n\n", (unsigned)NET_MTU);
+    kprintf("  ┐ LAYER           ┐ PROCESSED       ┐ DISCARDED\n");
+    kprintf("  └─────────────────┼─────────────────┼──────────────────────┐\n");
     kprintf("    %-17s %-17llu %-17llu\n", "net.frames", (unsigned long long)g_frames_total, (unsigned long long)g_frames_dropped);
-    kprintf("    %-17s %-17s %-17s\n", "net.bytes", tmp_bytes, "-");
-    kprintf("    %-17s %-17llu %-17s\n", "net.arp", (unsigned long long)(tmp_arp_q + tmp_arp_r), "-");
     kprintf("    %-17s %-17llu %-17llu\n", "net.icmpc", (unsigned long long)ic_stats.accepted, (unsigned long long)ic_stats.rejected);
-    kprintf("    %-17s %-17llu %-17s\n", "icmpc.requests", (unsigned long long)ic_stats.requests, "-");
-    kprintf("    %-17s %-17llu %-17s\n", "icmpc.responses", (unsigned long long)ic_stats.responses, "-");
-    kprintf("    %-17s %-17llu %-17s\n", "icmpc.duplicates", (unsigned long long)ic_stats.duplicates, "-");
-    kprintf("    %-17s %-17llu %-17s\n", "icmpc.frags", (unsigned long long)ic_stats.history_gaps, "-");
-    kprintf("  └─────────────────────────────────────────────────────┐\n");
+    kprintf("  └───────────────────────────────────┐\n");
+    kprintf("    %-17s %-17llu\n", "net.arp", (unsigned long long)(tmp_arp_q + tmp_arp_r));
+    kprintf("    %-17s %-17s\n",   "net.bytes", tmp_bytes);
+    kprintf("    %-17s %-17llu\n", "icmpc.requests", (unsigned long long)ic_stats.requests);
+    kprintf("    %-17s %-17llu\n", "icmpc.responses", (unsigned long long)ic_stats.responses);
+    kprintf("    %-17s %-17llu\n", "icmpc.duplicates", (unsigned long long)ic_stats.duplicates);
+    kprintf("    %-17s %-17llu\n", "icmpc.gaps", (unsigned long long)ic_stats.history_gaps);
+    kprintf("  └───────────────────────────────────┐\n");
     return 0;
 }
