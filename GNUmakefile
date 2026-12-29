@@ -8,14 +8,16 @@ IMAGE_NAME := symbiote-x86_64
 #   make EXTENSIONS="hello"       headless image, serial console only
 EXTENSIONS ?= system tools splash viewer ssaver
 
-# QEMU flags. sends the serial console to your terminal.
+# QEMU command-line:
 # STDIO			: -serial stdio
-# RTC			: -rtc base=localtime  		(transfer host rtc)
-# CPU			: -cpu max 					(transfer capabilities)
-# HTTP ONLY		: -netdev user,id=n0,hostfwd=tcp::8080-:80 -device e1000e,netdev=n0   (transfer networking)
-# ICMP ONLY     : -netdev user,id=n0 -device e1000e,netdev=n0
+# RTC			: -rtc base=localtime
+# CPU			: -cpu max
+# ICMP ONLY     : -netdev tap,id=n0,ifname=tap0,script=no,downscript=no -device e1000e,netdev=n0
 # Debugger		: -no-reboot -d int,cpu_reset -D qemu.log
-QEMUFLAGS := -m 32M -serial stdio -cpu max -rtc base=localtime -netdev user,id=n0 -device e1000e,netdev=n0
+
+QEMUFLAGS := -m 256M -serial stdio -cpu max -rtc base=localtime \
+			 -netdev tap,id=n0,ifname=tap0,script=no,downscript=no \
+			 -device e1000e,netdev=n0
 
 override QEMU_MACHINE := -M q35
 override QEMU_UEFI := -drive if=pflash,unit=0,format=raw,file=edk2-ovmf-bins/ovmf-code-x86_64.fd,readonly=on
