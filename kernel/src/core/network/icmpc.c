@@ -141,6 +141,24 @@ static bool same_identity(const struct icmp_context *m,
            memcmp(m->name, nick, MSG_NICK_LEN) == 0;
 }
 
+/* clean console log */
+static void print_chat(const struct icmp_context *m, const char *name, const char *payload) {
+    char nick[MSG_NICK_LEN + 1u] = {0};
+    for (uint32_t i = 0; i < MSG_NICK_LEN; i++) {
+        if (m->name[i] == 0) {
+            break;
+        }
+        nick[i] = name[i];
+    }
+    kprintf(
+        "<#%u:%u:%s> %s\n",
+        (unsigned)m->channel,
+        (unsigned)m->number,
+        nick,
+        payload
+    );
+}
+
 /* Store a posted line unless it is a retry already in the ring.
  *
  * A post is identified by:
@@ -228,15 +246,7 @@ static enum post_result post(const uint8_t *b, uint32_t src_ip) {
         payload[i] = printable(m->payload[i]);
     }
 
-    if (SYM_SHOW_CHAT) {
-        kprintf(
-            "<#%u:%u:%s> %s\n",
-            (unsigned)m->channel,
-            (unsigned)m->number,
-            name,
-            payload
-        );
-    }
+    if (SYM_SHOW_CHAT) { print_chat(m, name, payload); }
 
     log_write(
         "icmpc.c: post(id=%u, len=%u, ip=%u.%u.%u.%u)\n",
