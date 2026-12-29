@@ -1,4 +1,3 @@
-
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -13,18 +12,23 @@
 #include <core/network/icmpc.h>
 #include <core/services/logger.h>
 
-/* ICMP Chat
- *
+/* ICMPC
  * Low-level reliable message exchange piggybacked on ICMP echo bodies.
  *
  * Internal message identity:
- *   source IP + sender boot ID + post ID
+ *   source IP + channel + nickname + post ID
+ *
+ * The sender's boot ID is carried on the wire and stored for diagnostics,
+ * but it is deliberately NOT part of message identity:
+ * on the wire it is the receiver's boot ID as last seen by the sender,
+ * and it can be 0 before the first reply arrives.
  *
  * Channel numbering:
  *   Each channel has its own monotonically increasing message number.
  *
  * History:
- *   One global fixed-size ring shared by all channels.
+ *   One global fixed-size ring shared by all channels, with a per-channel
+ *   occupancy cap so one busy channel cannot evict every quiet channel.
  */
 
 /* codebase: 0.4.0 */
@@ -33,29 +37,34 @@ struct icmp_context {
     uint32_t number;                /* per-channel message number; 0 = empty */
     uint32_t time;                  /* uptime seconds */
     uint32_t src_ip;
-    uint32_t sender_boot_id;
+    uint32_t sender_boot_id;        /* diagnostic only; not identity */
     uint16_t post_id;
     uint16_t len;
     uint8_t  channel;
-    char     name[MSG_NICK_LEN];
-    char     payload[MSG_TEXT_MAX];
+    uint8_t  name[MSG_NICK_LEN];    /* raw bytes; NOT NUL-terminated */
+    uint8_t  payload[MSG_TEXT_MAX]; /* raw bytes; len valid, NOT NUL-terminated */
 };
 
-enum post_result {
-    POST_REJECTED,
-    POST_DUPLICATE,
-    POST_STORED
+/* Track the last stale cursor reported per (src_ip, channel) so a client
+ * that keeps polling from the same behind-the-ring cursor counts as one
+ * gap, not one per request. Approximate (fixed-size, LRU-ish); adequate
+ * for a metric. */
+struct gap_mark {
+    uint32_t src_ip;
+    uint8_t  channel;
+    uint32_t last_reported_cursor;
+    bool     valid;
 };
+
 
 static struct icmp_context ring[MSG_RING];
 static uint32_t ring_next;
-
 static uint32_t counter[MSG_BUFFER];
 static uint32_t latest_time[MSG_BUFFER];
-
+static struct gap_mark gap_marks[GAP_MARKS];
+static uint32_t gap_mark_next;
 static uint32_t boot_id;
-
-static struct chat_stats stats;
+static struct icmpc_stats stats;
 
 
 
@@ -80,8 +89,38 @@ static void put32(uint8_t *p, uint32_t v) {
     put16(p + 2, v);
 }
 
+/* Sanitize a byte for printing. Storage keeps raw bytes; only the
+ * human-facing paths go through this. */
 static char printable(uint8_t c) {
     return (c >= 0x20 && c <= 0x7E) ? (char)c : '?';
+}
+
+
+
+/* Ring occupancy */
+
+
+static uint32_t count_channel(uint8_t channel) {
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < MSG_RING; i++) {
+        if (ring[i].number && ring[i].channel == channel) n++;
+    }
+    return n;
+}
+
+/* Advance ring_next to a slot whose channel is under the per-channel cap
+ * (or an empty slot). If every channel is at cap, fall back to the slot
+ * we walked to so a post still lands somewhere; the caller's channel is
+ * about to be written, and the evicted victim is the oldest-walked one. */
+static uint32_t reserve_slot(void) {
+    for (uint32_t tries = 0; tries < MSG_RING; tries++) {
+        struct icmp_context *m = &ring[ring_next];
+        if (!m->number || count_channel(m->channel) < MSG_RING_PER_CHANNEL_MAX) {
+            return ring_next;
+        }
+        ring_next = (ring_next + 1u) % MSG_RING;
+    }
+    return ring_next;
 }
 
 
@@ -89,10 +128,23 @@ static char printable(uint8_t c) {
 /* Message storage */
 
 
+/* Two messages are the same logical post when they share source IP,
+ * channel, nickname bytes and post ID. */
+static bool same_identity(const struct icmp_context *m,
+                          uint32_t src_ip,
+                          uint8_t channel,
+                          const uint8_t *nick,
+                          uint16_t post_id) {
+    return m->src_ip == src_ip &&
+           m->channel == channel &&
+           m->post_id == post_id &&
+           memcmp(m->name, nick, MSG_NICK_LEN) == 0;
+}
+
 /* Store a posted line unless it is a retry already in the ring.
  *
  * A post is identified by:
- *   source IP + sender boot ID + post ID
+ *   source IP + channel + nickname + post ID
  *
  * The channel sequence number is not allowed to wrap because zero is
  * reserved as the empty-ring-slot marker.
@@ -104,7 +156,12 @@ static enum post_result post(const uint8_t *b, uint32_t src_ip) {
     uint32_t sender_boot_id = get32(b + 8);
     uint16_t post_id = (uint16_t)get16(b + 20);
 
-    if (len == 0u || len > MSG_TEXT_MAX || b[6] != 0u) {
+    const uint8_t *nick = b + 24;
+
+    bool l_isnul    = (len == 0u);
+    bool l_islarge  = (len > MSG_TEXT_MAX);
+    bool l_hasflag  = (b[6] != 0u);
+    if (l_isnul || l_islarge || l_hasflag) {
         stats.rejected++;
         return POST_REJECTED;
     }
@@ -112,16 +169,11 @@ static enum post_result post(const uint8_t *b, uint32_t src_ip) {
     /* Detect retries before allocating a new channel number. */
     for (uint32_t i = 0; i < MSG_RING; i++) {
         const struct icmp_context *m = &ring[i];
-
         if (!m->number) continue;
-
-        if (m->src_ip == src_ip &&
-            m->sender_boot_id == sender_boot_id &&
-            m->post_id == post_id) {
+        if (same_identity(m, src_ip, channel, nick, post_id)) {
             stats.duplicates++;
-
-            log_write("chat.h: retry ignored, post_id=%u\n",(unsigned)post_id);
-
+            log_write("icmpc.c: retry ignored, post_id=%u (duplicate)\n",
+                      (unsigned)post_id);
             return POST_DUPLICATE;
         }
     }
@@ -129,18 +181,17 @@ static enum post_result post(const uint8_t *b, uint32_t src_ip) {
     /* Zero is reserved for empty ring slots. Never wrap the counter. */
     if (counter[channel] == UINT32_MAX) {
         stats.rejected++;
-
-        log_write("chat.h: channel sequence exhausted, channel=%u\n",(unsigned)channel);
-
+        log_write("icmpc.c: channel sequence exhausted, channel=%u (rejected)\n",
+                  (unsigned)channel);
         return POST_REJECTED;
     }
 
     uint32_t number = counter[channel] + 1u;
     uint32_t now = (uint32_t)(timer_ticks() / 1000u);
 
-    struct icmp_context *m = &ring[ring_next];
-
-    ring_next = (ring_next + 1u) % MSG_RING;
+    uint32_t slot = reserve_slot();
+    struct icmp_context *m = &ring[slot];
+    ring_next = (slot + 1u) % MSG_RING;
 
     *m = (struct icmp_context) {
         .number = number,
@@ -152,12 +203,13 @@ static enum post_result post(const uint8_t *b, uint32_t src_ip) {
         .channel = channel
     };
 
-    for (uint32_t i = 0; i < MSG_NICK_LEN && b[24u + i]; i++) {
-        m->name[i] = printable(b[24u + i]);
+    /* Store raw bytes. Name and payload are fixed-size, not NUL-terminated;
+     * printing paths sanitize via printable(). */
+    for (uint32_t i = 0; i < MSG_NICK_LEN; i++) {
+        m->name[i] = b[24u + i];
     }
-
     for (uint32_t i = 0; i < len; i++) {
-        m->payload[i] = printable(b[32u + i]);
+        m->payload[i] = b[32u + i];
     }
 
     counter[channel] = number;
@@ -165,14 +217,17 @@ static enum post_result post(const uint8_t *b, uint32_t src_ip) {
 
     stats.accepted++;
 
-    /* The stored fields are not NUL-terminated, so copy before printing. */
+    /* Sanitized copies for printing. */
     char name[MSG_NICK_LEN + 1u] = {0};
     char payload[MSG_TEXT_MAX + 1u] = {0};
 
-    memcpy(name, m->name, MSG_NICK_LEN);
-    memcpy(payload, m->payload, len);
+    for (uint32_t i = 0; i < MSG_NICK_LEN; i++) {
+        name[i] = printable(m->name[i]);
+    }
+    for (uint32_t i = 0; i < len; i++) {
+        payload[i] = printable(m->payload[i]);
+    }
 
-    /* Loggers. */
     if (SYM_SHOW_CHAT) {
         kprintf(
             "<#%u:%u:%s> %s\n",
@@ -184,7 +239,7 @@ static enum post_result post(const uint8_t *b, uint32_t src_ip) {
     }
 
     log_write(
-        "chat.h: post(id=%u, len=%u, ip=%u.%u.%u.%u)\n",
+        "icmpc.c: post(id=%u, len=%u, ip=%u.%u.%u.%u)\n",
         (unsigned)post_id,
         (unsigned)len,
         (unsigned)(src_ip >> 24),
@@ -200,33 +255,73 @@ static enum post_result post(const uint8_t *b, uint32_t src_ip) {
 
 /* History lookup */
 
+
 /* Find the oldest retained message for a channel. */
 static uint32_t oldest_channel_number(uint8_t channel) {
     uint32_t oldest = 0;
     for (uint32_t i = 0; i < MSG_RING; i++) {
         const struct icmp_context *m = &ring[i];
         if (!m->number || m->channel != channel) continue;
-        if (!oldest || m->number < oldest) {oldest = m->number;
+        if (!oldest || m->number < oldest) {
+            oldest = m->number;
         }
     }
     return oldest;
 }
 
-/* Chat packet processing */
+/* Gap-marker lookup / insert. */
+static struct gap_mark *find_gap_mark(uint32_t src_ip, uint8_t channel) {
+    for (uint32_t i = 0; i < GAP_MARKS; i++) {
+        struct gap_mark *gm = &gap_marks[i];
+        if (gm->valid && gm->src_ip == src_ip && gm->channel == channel) {
+            return gm;
+        }
+    }
+    return NULL;
+}
 
-bool icmp_recompose(uint8_t *b, uint16_t len, uint32_t src_ip) {
-    if (!b || len != MSG_BODY_LEN ||
-        b[0] != 'S' ||
-        b[1] != 'Y' ||
-        b[2] != 'M' ||
-        b[3] != '1' ||
-        b[4] != MSG_VERSION ||
-        b[5] != MSG_ASK) {
+static void record_gap(uint32_t src_ip, uint8_t channel, uint32_t cursor) {
+    struct gap_mark *gm = find_gap_mark(src_ip, channel);
+    if (!gm) {
+        gm = &gap_marks[gap_mark_next];
+        gap_mark_next = (gap_mark_next + 1u) % GAP_MARKS;
+        gm->valid = true;
+        gm->src_ip = src_ip;
+        gm->channel = channel;
+        gm->last_reported_cursor = cursor;
+        stats.history_gaps++;
+        return;
+    }
+    if (gm->last_reported_cursor != cursor) {
+        gm->last_reported_cursor = cursor;
+        stats.history_gaps++;
+    }
+}
+
+
+
+/* Packet classification */
+
+
+/* Pure classifier: is this a well-formed SYM1 ICMPC ask? */
+static bool is_icmpc_ask(const uint8_t *b, uint16_t len) {
+    return b &&
+           len == MSG_BODY_LEN &&
+           b[0] == 'S' && b[1] == 'Y' && b[2] == 'M' && b[3] == '1' &&
+           b[4] == MSG_VERSION && b[5] == MSG_ASK;
+}
+
+
+
+/* ICMPC packet processing */
+
+
+bool icmpc_recompose(uint8_t *b, uint16_t len, uint32_t src_ip) {
+    if (!is_icmpc_ask(b, len)) {
         return false;
     }
 
     stats.requests++;
-
     while (!boot_id) { boot_id = (uint32_t)rnd32_next(); }
 
     uint8_t channel = b[7];
@@ -244,8 +339,12 @@ bool icmp_recompose(uint8_t *b, uint16_t len, uint32_t src_ip) {
 
     uint32_t oldest = oldest_channel_number(channel);
 
-    /* Detect when the client's cursor predates retained history. */
-    if (oldest && ctx_after < oldest - 1u) { stats.history_gaps++; }
+    /* A brand-new client asking from cursor 0 is not a gap. A client
+     * whose cursor is still behind retained history is, but count it
+     * once per distinct stale cursor. */
+    if (oldest && ctx_after && ctx_after < oldest - 1u) {
+        record_gap(src_ip, channel, ctx_after);
+    }
 
     /* Find the oldest line newer than the client's cursor. */
     const struct icmp_context *ctx = NULL;
@@ -253,19 +352,16 @@ bool icmp_recompose(uint8_t *b, uint16_t len, uint32_t src_ip) {
 
     for (uint32_t i = 0; i < MSG_RING; i++) {
         const struct icmp_context *m = &ring[i];
-
         if (!m->number ||
             m->channel != channel ||
             m->number <= ctx_after) {
             continue;
         }
-
         ctx_count++;
-
         if (!ctx || m->number < ctx->number) { ctx = m; }
     }
 
-    /* rebuild the response body. */
+    /* Rebuild the response body. */
     memset(b + 5, 0, MSG_BODY_LEN - 5u);
 
     b[5] = MSG_ANSWER;
@@ -275,7 +371,11 @@ bool icmp_recompose(uint8_t *b, uint16_t len, uint32_t src_ip) {
     put32(b + 8, boot_id);
     put32(b + 12, ctx ? ctx->number : ctx_after);
 
-    if (!ctx) { return false; }
+    /* No new data: emit an explicit empty answer. This is a normal
+     * poll response, not a failure. */
+    if (!ctx) {
+        return true;
+    }
 
     put32(b + 16, ctx->time);
     put16(b + 20, ctx->post_id);
@@ -294,13 +394,13 @@ bool icmp_recompose(uint8_t *b, uint16_t len, uint32_t src_ip) {
 /* Read-only metrics API */
 
 
-void chat_get_stats(struct chat_stats *out) {
+void icmpc_get_stats(struct icmpc_stats *out) {
     if (!out) return;
     *out = stats;
 }
 
 
-uint32_t chat_get_channels(struct chat_channel_stats *out, uint32_t capacity) {
+uint32_t icmpc_get_channels(struct icmpc_channel_stats *out, uint32_t capacity) {
     if (!out || !capacity) return 0;
 
     uint32_t written = 0;
@@ -313,7 +413,7 @@ uint32_t chat_get_channels(struct chat_channel_stats *out, uint32_t capacity) {
 
         uint8_t channel_id = (uint8_t)channel;
 
-        out[written] = (struct chat_channel_stats) {
+        out[written] = (struct icmpc_channel_stats) {
             .messages = counter[channel],
             .oldest_number = oldest_channel_number(channel_id),
             .latest_number = counter[channel],
