@@ -42,7 +42,7 @@ bool icmp_handle(const uint8_t *p, uint16_t len, uint32_t src_ip, uint32_t dst_i
         reply[1] = 0u;
 
         /* ICMP chat: recompose & forward , patch note: p object stays const */
-        bool detected = icmp_recompose(reply + ICMP_HDR_LEN, (uint16_t)(len - ICMP_HDR_LEN), src_ip);
+        bool detected = icmpc_recompose(reply + ICMP_HDR_LEN, (uint16_t)(len - ICMP_HDR_LEN), src_ip);
 
         /* checksum placeholder */
         put_be16(reply + 2, 0u);
