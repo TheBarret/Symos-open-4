@@ -24,6 +24,41 @@ The project is primarily a learning and experimentation platform for low-level C
 - **Composite renderer:** A 2D composition render library.
 - **Display Muxer:** A display management acting as memory muxer between discrete graphical `comp_surface` buffers projecting on the Limine frame buffer.
 
+## Building and running
+
+The top-level Makefile builds a bootable ISO and can run it in QEMU.
+
+Install the usual GNU/Linux build tools, a C compiler, NASM, QEMU, Xorriso, Git, Make, and curl. From the repository root:
+
+```sh
+./kernel/get-deps
+make
+make run
+```
+
+Useful targets:
+
+```sh
+make run-bios       # BIOS boot
+make run-serial     # BIOS boot with serial output and no graphical window
+make run            # UEFI boot using an automatically downloaded OVMF image
+make clean
+make distclean
+```
+
+**For network capability**, there are a few things you need to setup in your host.  
+
+Allowing user-level unix accounts to interact with low-level ICMP packets.   
+  `sudo sysctl -w net.ipv4.ping_group_range="0 2147483647"`  
+
+For the kernel to tap on the network (`10.0.2.1/24`) it depends on a `tap0` interface:  
+```
+  sudo ip tuntap add tap0 mode tap user $USER && \
+  sudo ip addr add 10.0.2.1/24 dev tap0 && \
+  sudo ip link set tap0 up
+```
+*These are not permanent, after a reboot it will default back to normal.*  
+
 ---
 
 <img width="411" height="270" alt="splash" src="https://github.com/user-attachments/assets/a382576c-f0c1-4254-bd39-26a3fdd3b308" />
