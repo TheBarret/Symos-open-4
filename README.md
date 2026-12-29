@@ -32,7 +32,7 @@ The project is primarily a learning and experimentation platform for low-level C
 
 ### Kernel Tools & Inspection
 
-<img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/50c29c25-2a5c-4d06-b330-d0073766887d" />
+<img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/1ce97882-7d57-4889-8c93-9ede0766f023" />
 <img width="411" height="270" alt="insp" src="https://github.com/user-attachments/assets/e77dcae9-1a17-4a55-adce-6dc3e185ebc9" />
 
 ### 2D Composite Renderer
