@@ -45,4 +45,17 @@ The project is primarily a learning and experimentation platform for low-level C
 <img width="411" height="270" alt="image" src="https://github.com/user-attachments/assets/42001d27-46ec-45cb-af3a-47b27bdf403c" />
 <img width="411" height="270" alt="image" src="https://github.com/user-attachments/assets/06e0924d-486f-42b6-8202-332874125212" />
 
+### ICMP Chat (Experimental)
+
+A connectionless, low-level chat transmission protocol using `ICMP` reply packets.  
+
+Header layout, big-endian framing:  
+```
+   0 magic[4]   | 4 version  | 5 kind
+   6 flags      | 7 channel  | 8 boot_id(4)
+   12 number(4) | 16 time(4) | 20 post_id(2)
+   22 length(2) | 24 nick[8] | 32 text[224]
+```
+
+<img width="972" height="452" alt="image" src="https://github.com/user-attachments/assets/9d4d6f08-e62e-43fa-8dee-4aed680c8e8c" />
 
