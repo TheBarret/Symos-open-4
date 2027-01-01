@@ -16,7 +16,7 @@ The project is primarily a learning and experimentation platform for low-level C
 - **Kernel services:**
   Interrupt handling, kernel logging, formatted output, a cooperative task/loop scheduler, shell command dispatch, and extension initialization by priority.
 - **Ramfs:**
-  In-memory VFS with directories, files, handles, append/truncate behavior, seeking, unlinking, path normalization, and shell commands such as ls, cd, cat, catn, and rm.
+  In-memory VFS with directories, files, handles, append/truncate behavior, seeking, unlinking, path normalization, and some fs shell commands.
 - **Networking:**
   PCI discovery and Intel E1000e driver support, `Ethernet/ARP/ICMP`, experimental `ICMP Chat` uses ICMP packets as infrastructure.
 - **Interactive shell:**
